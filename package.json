@@ -1,0 +1,17 @@
+{
+  "name": "iceman",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Fly the night sky as the Iceman and shatter black demons with snow from your staff.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types test/logic.test.ts"
+  },
+  "devDependencies": {
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}
