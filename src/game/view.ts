@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark } from "./types.ts";
-import type { Mode } from "./types.ts";
+import { clamp } from "./logic.ts";
+import type { Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
 
 export interface DrawState {
   mode: Mode;
@@ -24,8 +24,19 @@ export interface DrawState {
   novaR: number;
 }
 
+interface WingBone {
+  bone: THREE.Object3D;
+  sign: number;
+  lag: number;
+}
+
 interface DemonNodes {
-  wings: [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D];
+  wings: WingBone[];
+  tail: THREE.Object3D[];
+  chest: THREE.Object3D;
+  chestBase: THREE.Vector3;
+  head: THREE.Object3D;
+  headRest: number;
   mats: THREE.MeshStandardMaterial[];
   fill: THREE.Mesh;
   bar: THREE.Group;
@@ -48,6 +59,15 @@ export class SkyView {
   private readonly crystalBase = new THREE.Quaternion();
   private readonly crystalSpin = new THREE.Quaternion();
   private readonly crystalLight: THREE.PointLight;
+  private posed = false;
+  private lastTime = 0;
+  private lastYaw = 0;
+  private lastPitch = 0;
+  private swayX = 0;
+  private swayY = 0;
+  private readonly hair: { mesh: THREE.Object3D; rz: number; rx: number }[] = [];
+  private readonly staffSegs: { mesh: THREE.Object3D; base: THREE.Vector3 }[] = [];
+  private grip: THREE.Object3D | null = null;
   private readonly titleFoes: { mesh: THREE.Group; x: number; y: number; z: number }[] = [];
   private readonly demons = new Map<number, THREE.Group>();
   private readonly ballMesh: THREE.Mesh[] = [];
@@ -86,9 +106,12 @@ export class SkyView {
 
     this.scene.add(new THREE.HemisphereLight(0xb7d4ff, 0x1a1022, 0.72));
     this.scene.add(new THREE.AmbientLight(0x24344d, 0.55));
-    const moonLight = new THREE.DirectionalLight(0xd5e7ff, 1.55);
+    const moonLight = new THREE.DirectionalLight(0xd5e7ff, 1.35);
     moonLight.position.set(-28, 46, -36);
     this.scene.add(moonLight);
+    const fill = new THREE.DirectionalLight(0xffe2c4, 0.42);
+    fill.position.set(18, 12, 24);
+    this.scene.add(fill);
 
     this.buildSky();
     this.glowMap = glowTexture();
@@ -190,7 +213,7 @@ export class SkyView {
       this.camera.updateProjectionMatrix();
     }
     this.rig.position.set(recoil * 0.02, 0, recoil * 0.08);
-    this.crystalSpin.setFromAxisAngle(UP, time * 1.4);
+    this.crystalSpin.setFromAxisAngle(UP, time * 0.35);
     this.crystal.quaternion.copy(this.crystalBase).multiply(this.crystalSpin);
     this.camera.updateMatrixWorld(true);
     this.camera.getWorldDirection(this.forward);
@@ -218,13 +241,20 @@ export class SkyView {
       this.camera.position.x += Math.sin(state.time * 78) * mag;
       this.camera.position.y += Math.cos(state.time * 63) * mag * 0.6;
     }
+    this.settleMotion(
+      state.time,
+      title ? Math.sin(state.time * 0.18) * 0.22 : state.yaw,
+      title ? -0.05 : state.pitch,
+      title ? 1.2 : state.speed,
+      title ? 0 : state.recoil,
+    );
 
     for (const foe of this.titleFoes) {
       foe.mesh.visible = title;
       if (!title) continue;
-      foe.mesh.position.set(foe.x, foe.y + Math.sin(state.time * 1.3 + foe.x) * 0.35, foe.z);
+      foe.mesh.position.set(foe.x, foe.y + Math.sin(state.time * 1.1 + foe.x) * 0.28 + wingLift(state.time, foe.x), foe.z);
       foe.mesh.lookAt(this.camera.position.x, foe.mesh.position.y, this.camera.position.z);
-      flap(foe.mesh, state.time, foe.x);
+      animateCreature(foe.mesh, state.time, foe.x, 0, 0, 0);
     }
 
     if (!title) this.syncDemons(state.demons, state.time);
@@ -245,7 +275,7 @@ export class SkyView {
     this.camera.position.set(Math.sin(sway) * 0.7, 16.35, 8.2);
     this.camera.rotation.set(-0.05 + Math.sin(time * 0.23) * 0.02, sway, Math.sin(time * 0.17) * 0.02);
     this.rig.position.set(0, Math.sin(time * 1.6) * 0.012, 0);
-    this.crystalSpin.setFromAxisAngle(UP, time * 0.6);
+    this.crystalSpin.setFromAxisAngle(UP, time * 0.22);
     this.crystal.quaternion.copy(this.crystalBase).multiply(this.crystalSpin);
     this.camera.updateMatrixWorld(true);
   }
@@ -260,11 +290,16 @@ export class SkyView {
         this.scene.add(mesh);
         this.demons.set(d.id, mesh);
       }
-      mesh.position.set(d.x, d.y + Math.sin(time * 2.2 + d.phase) * 0.12, d.z);
+      mesh.position.set(d.x, d.y + wingLift(time, d.phase), d.z);
       const dx = this.camera.position.x - d.x;
       const dz = this.camera.position.z - d.z;
-      if (dx * dx + dz * dz > 0.04) mesh.lookAt(this.camera.position.x, mesh.position.y, this.camera.position.z);
-      flap(mesh, time, d.phase);
+      const moving = d.vx * d.vx + d.vz * d.vz > 0.64;
+      if (moving) mesh.lookAt(d.x + d.vx, d.y + d.vy * 0.35, d.z + d.vz);
+      else if (dx * dx + dz * dz > 0.04) mesh.lookAt(this.camera.position.x, mesh.position.y, this.camera.position.z);
+      _right.set(1, 0, 0).applyQuaternion(mesh.quaternion);
+      const lateral = d.vx * _right.x + d.vy * _right.y + d.vz * _right.z;
+      mesh.rotateZ(clamp(-lateral * 0.07, -0.55, 0.55));
+      animateCreature(mesh, time, d.phase, d.vx, d.vy, d.vz);
       const nodes = mesh.userData as DemonNodes;
       const cold = d.frost > 0;
       const hit = d.hurt > 0;
@@ -321,9 +356,11 @@ export class SkyView {
       glow.visible = true;
       mesh.position.set(b.x, b.y, b.z);
       glow.position.set(b.x, b.y, b.z);
-      const s = b.r * (1 + Math.sin(time * 18 + i) * 0.05);
-      mesh.scale.setScalar(s);
-      glow.scale.setScalar(s * 4.2);
+      const s = b.r * (1 + Math.sin(time * 7 + i) * 0.04);
+      mesh.scale.set(s * 1.06, s * 0.9, s);
+      mesh.rotation.x = time * 2.4 + i;
+      mesh.rotation.z = time * 1.7;
+      glow.scale.setScalar(s * 3.4);
     }
     this.hideFrom(this.ballMesh, list.length);
     this.hideFrom(this.ballGlow, list.length);
@@ -467,6 +504,47 @@ export class SkyView {
     return made;
   }
 
+  private settleMotion(time: number, yaw: number, pitch: number, speed: number, recoil: number): void {
+    const dt = this.posed ? clamp(time - this.lastTime, 0, 0.05) : 0;
+    let dyaw = yaw - this.lastYaw;
+    if (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    if (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    const dpitch = pitch - this.lastPitch;
+    const rate = dt > 0 ? 1 / dt : 0;
+    const targetX = clamp(-dyaw * rate * 0.012, -0.09, 0.09);
+    const targetY = clamp(dpitch * rate * 0.01, -0.06, 0.06);
+    const follow = 1 - Math.exp(-7 * (dt || 0.016));
+    this.swayY += (targetX - this.swayY) * follow;
+    this.swayX += (targetY - this.swayX) * follow;
+    this.lastYaw = yaw;
+    this.lastPitch = pitch;
+    this.lastTime = time;
+    this.posed = true;
+
+    const stride = Math.min(speed, 16);
+    const bobX = Math.sin(time * 7.5) * stride * 0.0016;
+    const bobY = Math.cos(time * 15) * stride * 0.0011 + Math.sin(time * 1.35) * 0.006;
+    this.rig.position.x += this.swayY + bobX;
+    this.rig.position.y += this.swayX + bobY;
+    this.rig.rotation.set(this.swayX * 0.65, this.swayY * 0.35, -this.swayY * 1.1);
+    if (this.grip) this.grip.rotation.x = recoil * 0.28;
+
+    for (const strand of this.hair) {
+      const breeze = Math.sin(time * 1.7 + strand.rz * 10) * 0.06;
+      strand.mesh.rotation.z = strand.rz + this.swayY * 1.8 + breeze;
+      strand.mesh.rotation.x = strand.rx - this.swayX * 1.1 + Math.sin(time * 2.2 + strand.rx) * 0.04;
+    }
+    const n = this.staffSegs.length;
+    for (let i = 0; i < n; i++) {
+      const seg = this.staffSegs[i];
+      if (!seg) continue;
+      const bow = Math.sin((i / Math.max(1, n - 1)) * Math.PI);
+      seg.mesh.position.copy(seg.base);
+      seg.mesh.position.x += bow * (this.swayY * 0.55 + Math.sin(time * 2.4) * 0.01);
+      seg.mesh.position.y += bow * this.swayX * 0.35;
+    }
+  }
+
   private hideFrom(list: THREE.Object3D[], count: number): void {
     for (let i = count; i < list.length; i++) {
       const item = list[i];
@@ -500,22 +578,32 @@ export class SkyView {
       metalness: 0.05,
     });
 
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.048, 1, 7), wood);
-    const twist = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 1, 5), woodDark);
-    pointAlong(shaft, HAND, TIP);
-    const offset = HAND.clone().add(new THREE.Vector3(0.045, 0.03, 0.02));
-    const tip2 = TIP.clone().add(new THREE.Vector3(0.03, 0.02, 0.03));
-    pointAlong(twist, offset, tip2);
-    this.rig.add(shaft, twist);
+    const steps = 8;
+    const bow = new THREE.Vector3(0.055, 0.04, 0.015);
+    let firstQuat = new THREE.Quaternion();
+    let tipQuat = new THREE.Quaternion();
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps;
+      const t1 = (i + 1) / steps;
+      const a = staffPoint(t0, bow);
+      const b = staffPoint(t1, bow);
+      const radius = 0.05 - t0 * 0.02;
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius, 1, 8), i % 2 === 0 ? wood : woodDark);
+      pointAlong(seg, a, b);
+      this.rig.add(seg);
+      this.staffSegs.push({ mesh: seg, base: seg.position.clone() });
+      if (i === 0) firstQuat = seg.quaternion.clone();
+      if (i === steps - 1) tipQuat = seg.quaternion.clone();
+    }
 
-    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), woodDark);
-    wrap.position.copy(HAND).lerp(TIP, 0.16);
-    wrap.quaternion.copy(shaft.quaternion);
+    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.11, 10), woodDark);
+    wrap.position.copy(staffPoint(0.14, bow));
+    wrap.quaternion.copy(firstQuat);
     this.rig.add(wrap);
 
     const crystal = new THREE.Group();
     crystal.position.copy(TIP);
-    crystal.quaternion.copy(shaft.quaternion);
+    crystal.quaternion.copy(tipQuat);
     this.crystalBase.copy(crystal.quaternion);
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), crystalMat);
     crystal.add(core);
@@ -530,21 +618,55 @@ export class SkyView {
     }
     this.rig.add(crystal);
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), skin);
+    const hand = new THREE.Group();
     hand.position.copy(HAND);
-    hand.scale.set(1.15, 0.78, 1.25);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), skin);
+    palm.scale.set(1.35, 0.7, 1.15);
+    palm.position.set(0, -0.01, 0.02);
+    hand.add(palm);
+    const curl = new THREE.Group();
+    hand.add(curl);
+    this.grip = curl;
+    const fingerGeo = new THREE.CapsuleGeometry(0.012, 0.04, 4, 6);
+    for (let f = 0; f < 4; f++) {
+      const finger = new THREE.Group();
+      finger.position.set((f - 1.5) * 0.03, 0.02, -0.01);
+      finger.rotation.x = 1.45;
+      const part = new THREE.Mesh(fingerGeo, skin);
+      part.position.y = 0.028;
+      const mid = new THREE.Mesh(fingerGeo, skin);
+      mid.position.y = 0.02;
+      mid.rotation.x = 0.7;
+      const nail = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), skin);
+      nail.position.set(0, 0.045, 0.01);
+      nail.scale.set(0.85, 0.7, 1);
+      mid.add(nail);
+      part.add(mid);
+      finger.add(part);
+      curl.add(finger);
+    }
+    const thumb = new THREE.Mesh(fingerGeo, skin);
+    thumb.position.set(-0.055, 0.0, 0.02);
+    thumb.rotation.set(0.5, 0.4, 1.15);
+    curl.add(thumb);
     this.rig.add(hand);
 
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 1, 10), hoodie);
-    pointAlong(sleeve, new THREE.Vector3(0.52, -0.5, -0.28), HAND.clone().add(new THREE.Vector3(0.02, -0.02, 0.04)));
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.42, 6, 10), hoodie);
+    pointAlong(sleeve, new THREE.Vector3(0.5, -0.48, -0.32), HAND.clone().add(new THREE.Vector3(0.02, -0.01, 0.02)));
     this.rig.add(sleeve);
+    const cuff = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), hoodie);
+    cuff.scale.set(1.15, 0.7, 1.15);
+    cuff.position.copy(HAND).add(new THREE.Vector3(0.04, -0.02, 0.05));
+    this.rig.add(cuff);
 
-    for (let i = 0; i < 6; i++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.07, 4), hair);
-      const x = (i - 2.5) * 0.055;
-      spike.position.set(x, 0.72, -0.95);
-      spike.rotation.z = -x;
+    for (let i = 0; i < 7; i++) {
+      const spike = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.08, 3, 5), hair);
+      const x = (i - 3) * 0.048;
+      spike.position.set(x, 0.66, -0.78);
+      spike.rotation.z = -x * 1.1 + (i % 2 === 0 ? 0.18 : -0.12);
+      spike.rotation.x = -0.7 - (i % 3) * 0.12;
       this.camera.add(spike);
+      this.hair.push({ mesh: spike, rz: spike.rotation.z, rx: spike.rotation.x });
     }
     return crystal;
   }
@@ -658,6 +780,12 @@ export class SkyView {
   }
 }
 
+function staffPoint(t: number, bow: THREE.Vector3): THREE.Vector3 {
+  const mid = new THREE.Vector3().addVectors(HAND, TIP).multiplyScalar(0.5).add(bow);
+  const u = 1 - t;
+  return new THREE.Vector3().addScaledVector(HAND, u * u).addScaledVector(mid, 2 * u * t).addScaledVector(TIP, t * t);
+}
+
 function pointAlong(mesh: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): void {
   const dir = new THREE.Vector3().subVectors(to, from);
   const len = Math.max(0.001, dir.length());
@@ -666,14 +794,38 @@ function pointAlong(mesh: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3
   mesh.scale.set(1, len, 1);
 }
 
-function flap(mesh: THREE.Group, time: number, phase: number): void {
+const _right = new THREE.Vector3();
+
+function wingLift(time: number, phase: number): number {
+  const s = Math.sin(time * 5.2 + phase);
+  const wave = s >= 0 ? s ** 0.62 : -(Math.abs(s) ** 1.35);
+  return wave * 0.2;
+}
+
+function animateCreature(mesh: THREE.Group, time: number, phase: number, vx: number, vy: number, vz: number): void {
   const nodes = mesh.userData as DemonNodes;
   if (!nodes.wings) return;
-  const wing = Math.sin(time * 6 + phase) * 0.45;
-  nodes.wings[0].rotation.z = 0.35 + wing;
-  nodes.wings[1].rotation.z = -0.35 - wing;
-  nodes.wings[2].rotation.z = 0.7 + wing * 0.7;
-  nodes.wings[3].rotation.z = -0.7 - wing * 0.7;
+  const beat = time * 5.2 + phase;
+  const lift = wingLift(time, phase) / 0.2;
+  for (const wing of nodes.wings) {
+    const delayed = Math.sin(beat - wing.lag);
+    const shaped = delayed >= 0 ? delayed ** 0.62 : -(Math.abs(delayed) ** 1.35);
+    wing.bone.rotation.z = wing.sign * (0.5 + shaped * (0.72 + wing.lag * 0.28));
+    wing.bone.rotation.x = shaped * 0.08 * wing.sign;
+  }
+  nodes.chest.scale.set(
+    nodes.chestBase.x * (1 + lift * 0.05),
+    nodes.chestBase.y * (1 - lift * 0.07),
+    nodes.chestBase.z * (1 + lift * 0.04),
+  );
+  nodes.head.rotation.x = Math.sin(time * 1.4 + phase) * 0.05 + lift * 0.06;
+  nodes.head.position.y = nodes.headRest + Math.sin(time * 1.8 + phase) * 0.015;
+  const drag = Math.hypot(vx, vy, vz);
+  nodes.tail.forEach((seg, i) => {
+    const follow = Math.sin(beat - i * 0.55) * 0.22;
+    seg.rotation.y = follow + vx * 0.02;
+    seg.rotation.x = Math.sin(time * 2.1 + phase - i * 0.7) * 0.14 - drag * 0.01;
+  });
 }
 
 function buildDemon(kind: DemonKind): THREE.Group {
@@ -703,18 +855,37 @@ function buildDemon(kind: DemonKind): THREE.Group {
     roughness: 0.3,
   });
 
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), bodyMat);
-  torso.scale.set(0.86, 1.15, 0.7);
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.62, 22, 16), bodyMat);
+  torso.scale.set(0.9, 1.18, 0.72);
   g.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), bodyMat);
-  head.position.y = 0.72;
+  const shoulderGeo = new THREE.SphereGeometry(0.22, 12, 10);
+  const leftShoulder = new THREE.Mesh(shoulderGeo, bodyMat);
+  const rightShoulder = new THREE.Mesh(shoulderGeo, bodyMat);
+  leftShoulder.position.set(-0.48, 0.28, 0);
+  rightShoulder.position.set(0.48, 0.28, 0);
+  g.add(leftShoulder, rightShoulder);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 14), bodyMat);
+  head.position.y = 0.78;
+  head.scale.set(1, 1.05, 0.92);
   g.add(head);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), bodyMat);
+  jaw.position.set(0, 0.58, -0.16);
+  jaw.scale.set(1.1, 0.7, 0.85);
+  g.add(jaw);
 
-  const eyeGeo = new THREE.SphereGeometry(kind === "boss" ? 0.09 : 0.07, 8, 6);
+  const eyeGeo = new THREE.SphereGeometry(kind === "boss" ? 0.09 : 0.075, 10, 8);
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
   const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-  leftEye.position.set(-0.13, 0.78, -0.26);
-  rightEye.position.set(0.13, 0.78, -0.26);
+  leftEye.position.set(-0.13, 0.82, -0.28);
+  rightEye.position.set(0.13, 0.82, -0.28);
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x140206, roughness: 0.4 });
+  const pupilGeo = new THREE.SphereGeometry(0.03, 8, 6);
+  const leftPupil = new THREE.Mesh(pupilGeo, pupilMat);
+  const rightPupil = new THREE.Mesh(pupilGeo, pupilMat);
+  leftPupil.position.z = -0.06;
+  rightPupil.position.z = -0.06;
+  leftEye.add(leftPupil);
+  rightEye.add(rightPupil);
   g.add(leftEye, rightEye);
 
   const hornGeo = new THREE.ConeGeometry(0.07, kind === "boss" ? 0.55 : 0.28, 5);
@@ -728,17 +899,10 @@ function buildDemon(kind: DemonKind): THREE.Group {
     g.add(horn);
   }
 
-  const wingGeo = new THREE.BoxGeometry(1.35, 0.045, 0.62);
-  const smallGeo = new THREE.BoxGeometry(0.85, 0.035, 0.4);
-  const wings: [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D] = [
-    wingMesh(wingGeo, wingMat, -0.85, 0.2, 0.25),
-    wingMesh(wingGeo, wingMat, 0.85, 0.2, -0.25),
-    wingMesh(smallGeo, wingMat, -0.55, -0.15, 0.55),
-    wingMesh(smallGeo, wingMat, 0.55, -0.15, -0.55),
-  ];
-  wings[1].scale.x = -1;
-  wings[3].scale.x = -1;
-  for (const w of wings) g.add(w);
+  const leftWing = buildWing(-1, 0.32, wingMat, [0.52, 0.4, 0.3]);
+  const rightWing = buildWing(1, 0.32, wingMat, [0.52, 0.4, 0.3]);
+  g.add(leftWing.root, rightWing.root);
+  const wingBones = [...leftWing.bones, ...rightWing.bones];
 
   const bar = new THREE.Group();
   bar.position.y = 1.45;
@@ -755,22 +919,56 @@ function buildDemon(kind: DemonKind): THREE.Group {
   bar.visible = false;
   g.add(bar);
 
+  const tail: THREE.Object3D[] = [];
+  let tailParent: THREE.Object3D = g;
+  for (let i = 0; i < 4; i++) {
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), bodyMat);
+    seg.scale.set(0.7 - i * 0.12, 0.55 - i * 0.08, 1);
+    seg.position.set(0, i === 0 ? -0.42 : -0.02, i === 0 ? 0.28 : 0.22);
+    tailParent.add(seg);
+    tail.push(seg);
+    tailParent = seg;
+  }
+
   g.scale.setScalar(scale);
-  g.userData = { wings, mats: [bodyMat, wingMat], fill, bar } satisfies DemonNodes;
+  g.userData = {
+    wings: wingBones,
+    tail,
+    chest: torso,
+    chestBase: torso.scale.clone(),
+    head,
+    headRest: head.position.y,
+    mats: [bodyMat, wingMat],
+    fill,
+    bar,
+  } satisfies DemonNodes;
   return g;
 }
 
-function wingMesh(
-  geo: THREE.BufferGeometry,
-  mat: THREE.Material,
-  x: number,
+function buildWing(
+  sign: number,
   y: number,
-  rot: number,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(x, y, 0.05);
-  mesh.rotation.y = rot;
-  return mesh;
+  mat: THREE.Material,
+  lengths: number[],
+): { root: THREE.Group; bones: WingBone[] } {
+  const root = new THREE.Group();
+  root.position.set(0.2 * sign, y, 0.02);
+  let parent: THREE.Object3D = root;
+  const bones: WingBone[] = [];
+  const memGeo = new THREE.SphereGeometry(0.26, 10, 8);
+  lengths.forEach((len, i) => {
+    const bone = new THREE.Group();
+    if (i > 0) bone.position.x = (lengths[i - 1] ?? len) * sign;
+    const mem = new THREE.Mesh(memGeo, mat);
+    mem.scale.set(len * 2.35, 0.07, 1.15 - i * 0.16);
+    mem.position.x = len * 0.48 * sign;
+    mem.rotation.x = 0.65;
+    bone.add(mem);
+    parent.add(bone);
+    bones.push({ bone, sign, lag: i * 0.48 });
+    parent = bone;
+  });
+  return { root, bones };
 }
 
 function disposeMaterials(root: THREE.Object3D): void {
