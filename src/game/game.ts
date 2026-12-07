@@ -1,72 +1,41 @@
 import type { AudioBus } from "./audio.ts";
-import type { Input, StickCss } from "./input.ts";
-import {
-  drawDemon,
-  drawFlakes,
-  drawFloaters,
-  drawHero,
-  drawHud,
-  drawMote,
-  drawNova,
-  drawParticles,
-  drawPickup,
-  drawPortrait,
-  drawReticle,
-  drawSky,
-  drawSnowball,
-  drawTitleFoes,
-  drawVignette,
-} from "./art.ts";
+import type { Input } from "./input.ts";
 import {
   DASH_COOLDOWN,
   clamp,
   damp,
   demonHp,
-  demonRadius,
   demonScore,
   dropFor,
   nightSpeed,
   planWave,
   readInt,
-  segmentHit,
-  staffEnds,
   wrapAngle,
 } from "./logic.ts";
 import type {
   Announce,
   Demon,
   DemonKind,
-  Flake,
   Floater,
   Metrics,
   Mode,
   Mote,
   Nova,
-  Particle,
   Pickup,
   Player,
   Snowball,
+  Spark,
 } from "./types.ts";
-
-interface AimPoint {
-  x: number;
-  y: number;
-}
-
-interface Intent {
-  ax: number;
-  ay: number;
-  aim: AimPoint | null;
-  pointerAim: boolean;
-  fire: boolean;
-  dash: boolean;
-  nova: boolean;
-  stick: StickCss | null;
-}
+import { SkyView } from "./view.ts";
 
 const SCORE_KEY = "iceman-best-score";
 const NIGHT_KEY = "iceman-best-night";
 const WAVE_KEY = "iceman-best-wave";
+
+const ARENA = 72;
+const ACCEL = 52;
+const MAX_SPEED = 17;
+const DASH_SPEED = 46;
 
 export class SkyHunt {
   mode: Mode = "title";
@@ -80,19 +49,18 @@ export class SkyHunt {
   bestWave = 0;
   announce: Announce | null = null;
 
-  private audio: AudioBus;
+  private readonly audio: AudioBus;
+  private readonly view: SkyView;
   private pausedFrom: Mode = "play";
   private player: Player = makePlayer();
   private demons: Demon[] = [];
   private balls: Snowball[] = [];
   private motes: Mote[] = [];
   private pickups: Pickup[] = [];
-  private particles: Particle[] = [];
+  private sparks: Spark[] = [];
   private floaters: Floater[] = [];
   private novas: Nova[] = [];
-  private flakes: Flake[] = [];
   private queue: DemonKind[] = [];
-  private cam = { x: 0, y: 0 };
   private t = 0;
   private spawnCd = 0;
   private spawned = 0;
@@ -100,30 +68,22 @@ export class SkyHunt {
   private pendingVictory = 0;
   private shake = 0;
   private novaFlash = 0;
-  private hitStop = 0;
   private tutorial = 0;
   private comboT = 0;
+  private recoil = 0;
+  private roll = 0;
+  private speed = 0;
+  private novaR = 0;
   private nextId = 1;
-  private windX = 0;
-  private windY = 0;
-  private pointerAim = false;
-  private aimWorld: AimPoint | null = null;
-  private stick: StickCss | null = null;
+  private nextFloat = 1;
+  private nextPickup = 1;
 
-  constructor(audio: AudioBus) {
+  constructor(canvas: HTMLCanvasElement, audio: AudioBus) {
     this.audio = audio;
+    this.view = new SkyView(canvas);
     this.bestScore = readInt(SCORE_KEY);
     this.bestNight = readInt(NIGHT_KEY);
     this.bestWave = readInt(WAVE_KEY);
-    for (let i = 0; i < 120; i++) {
-      this.flakes.push({
-        u: Math.random(),
-        v: Math.random(),
-        z: Math.random(),
-        sp: 0.04 + Math.random() * 0.12,
-        drift: (Math.random() - 0.5) * 0.02,
-      });
-    }
   }
 
   get frost(): number {
@@ -132,6 +92,38 @@ export class SkyHunt {
 
   get dashCd(): number {
     return this.player.dashCd;
+  }
+
+  get hp(): number {
+    return this.player.hp;
+  }
+
+  get maxHp(): number {
+    return this.player.maxHp;
+  }
+
+  get host(): number {
+    return this.queue.length + this.demons.length;
+  }
+
+  get haste(): number {
+    return this.player.haste;
+  }
+
+  get hurt(): number {
+    return this.player.hurt;
+  }
+
+  get flash(): number {
+    return this.novaFlash;
+  }
+
+  get lesson(): number {
+    return this.tutorial;
+  }
+
+  resize(cssW: number, cssH: number, dpr: number): void {
+    this.view.resize(cssW, cssH, dpr);
   }
 
   start(night: number): void {
@@ -148,19 +140,20 @@ export class SkyHunt {
     this.balls = [];
     this.motes = [];
     this.pickups = [];
-    this.particles = [];
+    this.sparks = [];
     this.floaters = [];
     this.novas = [];
     this.queue = [];
-    this.cam.x = 0;
-    this.cam.y = 0;
     this.pendingVictory = 0;
     this.breakT = 0;
     this.shake = 0;
     this.novaFlash = 0;
-    this.hitStop = 0;
+    this.recoil = 0;
+    this.roll = 0;
+    this.speed = 0;
+    this.novaR = 0;
     this.spawned = 0;
-    this.tutorial = this.night === 1 ? 7 : 0;
+    this.tutorial = this.night === 1 ? 8 : 0;
     this.announce = null;
     this.beginWave();
     this.audio.startWind();
@@ -185,7 +178,6 @@ export class SkyHunt {
     this.motes = [];
     this.novas = [];
     this.announce = null;
-    this.stick = null;
   }
 
   update(dt: number, input: Input, m: Metrics): void {
@@ -196,35 +188,19 @@ export class SkyHunt {
       this.announce.life -= dt;
       if (this.announce.life <= 0) this.announce = null;
     }
-    this.shake = Math.max(0, this.shake - dt * 1.7);
+    this.shake = Math.max(0, this.shake - dt * 1.6);
     this.novaFlash = Math.max(0, this.novaFlash - dt);
+    this.recoil = Math.max(0, this.recoil - dt * 6);
     this.tutorial = Math.max(0, this.tutorial - dt);
 
-    if (this.mode === "title") {
+    if (this.mode === "title" || this.mode === "pause" || this.mode === "over" || this.mode === "victory") {
       input.consumeDash();
       input.consumeNova();
-      this.cam.x = Math.sin(this.t * 0.12) * 50;
-      this.cam.y = Math.cos(this.t * 0.1) * 24;
-      this.driftFlakes(dt);
-      this.stick = null;
-      return;
-    }
-
-    if (this.mode === "pause" || this.mode === "over" || this.mode === "victory") {
-      input.consumeDash();
-      input.consumeNova();
-      this.stick = null;
+      input.consumeLook();
       if (this.mode !== "pause") {
-        this.driftFlakes(dt);
-        this.stepParticles(dt);
+        this.stepSparks(dt);
         this.stepFloaters(dt);
       }
-      return;
-    }
-
-    if (this.hitStop > 0) {
-      this.hitStop -= dt;
-      this.stepParticles(dt * 0.25);
       return;
     }
 
@@ -233,159 +209,699 @@ export class SkyHunt {
     p.fireCd = Math.max(0, p.fireCd - dt);
     p.invuln = Math.max(0, p.invuln - dt);
     p.hurt = Math.max(0, p.hurt - dt);
-    p.flash = Math.max(0, p.flash - dt);
     p.haste = Math.max(0, p.haste - dt);
     if (this.comboT > 0) {
       this.comboT -= dt;
       if (this.comboT <= 0) this.combo = 0;
     }
 
-    const intent = this.readIntent(input, m);
-    this.stick = intent.stick;
-    this.pointerAim = intent.pointerAim;
-    this.aimWorld = intent.aim;
-    this.stepPlayer(dt, intent);
-    if (intent.dash) this.tryDash(intent);
-    if (intent.nova) this.tryNova();
-    this.stepShooting(intent.fire);
+    const wish = this.readWish(input);
+    this.applyLook(input, m, dt);
+    this.view.place(p.x, p.y, p.z, p.yaw, p.pitch, this.roll, this.fov(), this.t, this.speed, this.recoil);
+    const fx = this.view.forward.x;
+    const fy = this.view.forward.y;
+    const fz = this.view.forward.z;
+    const rx = this.view.right.x;
+    const ry = this.view.right.y;
+    const rz = this.view.right.z;
+
+    if (input.consumeDash()) this.tryDash(wish.forward, wish.strafe, fx, fy, fz, rx, ry, rz);
+    if (input.consumeNova()) this.tryNova();
+    this.integrate(dt, wish.forward, wish.strafe, fx, fy, fz, rx, ry, rz);
+    this.keepInside();
+    this.view.place(p.x, p.y, p.z, p.yaw, p.pitch, this.roll, this.fov(), this.t, this.speed, this.recoil);
+    if (wish.fire) this.shoot();
+
     this.stepBalls(dt);
-    this.stepDemons(dt);
     this.stepMotes(dt);
+    this.stepDemons(dt);
     this.stepPickups(dt);
     this.stepNovas(dt);
-    this.stepParticles(dt);
-    this.stepFloaters(dt);
+    this.separate();
     this.collide();
-    this.stepSpawns(dt, m);
+    this.stepSparks(dt);
+    this.stepFloaters(dt);
+    this.stepSpawns(dt);
     this.stepWave(dt);
-    this.followCam(dt);
-    const speed = Math.hypot(p.vx, p.vy);
-    this.windX = p.vx;
-    this.windY = p.vy;
-    this.driftFlakes(dt, speed);
+    this.novaR = 0;
+    for (const n of this.novas) this.novaR = Math.max(this.novaR, n.r);
   }
 
-  render(ctx: CanvasRenderingContext2D, m: Metrics): void {
-    const { dpr, scale, viewW, viewH, cssW, cssH } = m;
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    drawSky(ctx, viewW, viewH, this.cam.x, this.cam.y, this.t);
+  render(): void {
+    const p = this.player;
+    this.view.draw({
+      mode: this.mode,
+      time: this.t,
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      yaw: p.yaw,
+      pitch: p.pitch,
+      roll: this.roll,
+      speed: this.speed,
+      recoil: this.recoil,
+      shake: this.shake,
+      fov: this.fov(),
+      demons: this.demons,
+      balls: this.balls,
+      motes: this.motes,
+      pickups: this.pickups,
+      sparks: this.sparks,
+      floaters: this.floaters,
+      novaR: this.novaR,
+    });
+  }
 
-    if (this.mode === "title") {
-      drawTitleFoes(ctx, viewW, viewH, this.t);
-      const narrow = cssW < 800;
-      drawPortrait(
-        ctx,
-        narrow ? viewW * 0.5 : viewW * 0.74,
-        narrow ? viewH * 0.3 : viewH * 0.58,
-        this.t,
+  private fov(): number {
+    return (this.player.dashT > 0 ? 86 : 75) + Math.min(this.speed, 16) * 0.18;
+  }
+
+  private applyLook(input: Input, m: Metrics, dt: number): void {
+    const look = input.consumeLook();
+    const p = this.player;
+    if (input.locked) {
+      p.yaw -= look.x * 0.00215;
+      p.pitch -= look.y * 0.00205;
+    } else if (input.aimDown) {
+      p.yaw -= look.x * 0.0062;
+      p.pitch -= look.y * 0.0056;
+    } else if (input.mouseValid && !input.touchUsed && m.cssW > 0 && m.cssH > 0) {
+      const ox = input.mouseX / m.cssW - 0.5;
+      const oy = input.mouseY / m.cssH - 0.5;
+      if (Math.abs(ox) > 0.045) p.yaw -= ox * 3.15 * dt;
+      if (Math.abs(oy) > 0.045) p.pitch -= oy * 2.35 * dt;
+    }
+    p.yaw = wrapAngle(p.yaw);
+    p.pitch = clamp(p.pitch, -1.05, 1.05);
+  }
+
+  private readWish(input: Input): { forward: number; strafe: number; fire: boolean } {
+    let forward = 0;
+    let strafe = 0;
+    if (input.keys.has("KeyA") || input.keys.has("ArrowLeft")) strafe -= 1;
+    if (input.keys.has("KeyD") || input.keys.has("ArrowRight")) strafe += 1;
+    if (input.keys.has("KeyW") || input.keys.has("ArrowUp")) forward += 1;
+    if (input.keys.has("KeyS") || input.keys.has("ArrowDown")) forward -= 1;
+    const stick = input.stickVector();
+    if (stick) {
+      strafe = stick.x;
+      forward = -stick.y;
+    }
+    const len = Math.hypot(forward, strafe);
+    if (len > 1) {
+      forward /= len;
+      strafe /= len;
+    }
+    return {
+      forward,
+      strafe,
+      fire: input.keys.has("Space") || input.mouseDown || input.aimDown,
+    };
+  }
+
+  private integrate(
+    dt: number,
+    forwardIn: number,
+    strafe: number,
+    fx: number,
+    fy: number,
+    fz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+  ): void {
+    const p = this.player;
+    this.roll = damp(this.roll, clamp(-strafe * 0.24, -0.28, 0.28), 6, dt);
+    if (p.downed) return;
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      this.speed = Math.hypot(p.vx, p.vy, p.vz);
+      if (Math.random() < dt * 40) this.burst(p.x, p.y, p.z, 2, 0xf4fbff, 3);
+      return;
+    }
+    p.vx += (fx * forwardIn + rx * strafe) * ACCEL * dt;
+    p.vy += (fy * forwardIn + ry * strafe) * ACCEL * dt;
+    p.vz += (fz * forwardIn + rz * strafe) * ACCEL * dt;
+    const drag = Math.exp(-2.3 * dt);
+    p.vx *= drag;
+    p.vy *= drag;
+    p.vz *= drag;
+    const sp = Math.hypot(p.vx, p.vy, p.vz);
+    if (sp > MAX_SPEED) {
+      const k = MAX_SPEED / sp;
+      p.vx *= k;
+      p.vy *= k;
+      p.vz *= k;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    this.speed = Math.min(sp, MAX_SPEED);
+  }
+
+  private tryDash(
+    forwardIn: number,
+    strafe: number,
+    fx: number,
+    fy: number,
+    fz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+  ): void {
+    const p = this.player;
+    if (p.downed || p.dashCd > 0 || p.dashT > 0) return;
+    let dx = fx * forwardIn + rx * strafe;
+    let dy = fy * forwardIn + ry * strafe;
+    let dz = fz * forwardIn + rz * strafe;
+    let len = Math.hypot(dx, dy, dz);
+    if (len < 0.2) {
+      dx = fx;
+      dy = fy;
+      dz = fz;
+      len = 1;
+    }
+    p.vx = (dx / len) * DASH_SPEED;
+    p.vy = (dy / len) * DASH_SPEED;
+    p.vz = (dz / len) * DASH_SPEED;
+    p.dashT = 0.24;
+    p.dashCd = DASH_COOLDOWN;
+    this.burst(p.x, p.y, p.z, 14, 0xf4fbff, 6);
+    this.audio.dash();
+  }
+
+  private tryNova(): void {
+    const p = this.player;
+    if (p.downed) return;
+    if (p.frost < 1) {
+      this.audio.deny();
+      return;
+    }
+    p.frost = 0;
+    this.novas.push({ x: p.x, y: p.y, z: p.z, r: 0.6, max: 16, life: 0.55, hit: new Set() });
+    this.audio.nova();
+    this.novaFlash = 0.28;
+    this.shake = Math.min(1, this.shake + 0.45);
+  }
+
+  private shoot(): void {
+    const p = this.player;
+    if (p.fireCd > 0 || p.downed) return;
+    p.fireCd = p.haste > 0 ? 0.07 : 0.13;
+    const mx = this.view.muzzle.x;
+    const my = this.view.muzzle.y;
+    const mz = this.view.muzzle.z;
+    let dx = this.view.forward.x + (Math.random() - 0.5) * 0.03;
+    let dy = this.view.forward.y + (Math.random() - 0.5) * 0.03;
+    let dz = this.view.forward.z + (Math.random() - 0.5) * 0.03;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    dx /= len;
+    dy /= len;
+    dz /= len;
+    const speed = 48;
+    this.balls.push({
+      x: mx,
+      y: my,
+      z: mz,
+      px: mx,
+      py: my,
+      pz: mz,
+      vx: dx * speed + p.vx * 0.2,
+      vy: dy * speed + p.vy * 0.2,
+      vz: dz * speed + p.vz * 0.2,
+      r: 0.46,
+      life: 1.65,
+    });
+    this.recoil = 1;
+    this.audio.shoot();
+    this.burst(mx, my, mz, 5, 0xe7f6ff, 2.2);
+  }
+
+  private keepInside(): void {
+    const p = this.player;
+    const flat = Math.hypot(p.x, p.z);
+    if (flat > ARENA) {
+      const k = (flat - ARENA) * 3.2;
+      p.vx -= (p.x / flat) * k;
+      p.vz -= (p.z / flat) * k;
+    }
+    if (p.y < 8) p.vy += (8 - p.y) * 4;
+    if (p.y > 36) p.vy -= (p.y - 36) * 4;
+    const cap = ARENA + 8;
+    const again = Math.hypot(p.x, p.z);
+    if (again > cap) {
+      p.x *= cap / again;
+      p.z *= cap / again;
+    }
+    p.y = clamp(p.y, 6, 40);
+  }
+
+  private stepBalls(dt: number): void {
+    for (const b of this.balls) {
+      b.px = b.x;
+      b.py = b.y;
+      b.pz = b.z;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      b.life -= dt;
+      if (Math.random() < 0.8) this.burst(b.x, b.y, b.z, 1, 0xf7fbff, 0.6);
+    }
+    this.balls = this.balls.filter((b) => b.life > 0);
+  }
+
+  private stepMotes(dt: number): void {
+    const p = this.player;
+    for (const mote of this.motes) {
+      const dx = p.x - mote.x;
+      const dy = p.y - mote.y;
+      const dz = p.z - mote.z;
+      const dist = Math.hypot(dx, dy, dz) || 1;
+      const k = 1 - Math.exp(-1.6 * dt);
+      mote.vx += (dx / dist * 13 - mote.vx) * k;
+      mote.vy += (dy / dist * 13 - mote.vy) * k;
+      mote.vz += (dz / dist * 13 - mote.vz) * k;
+      mote.x += mote.vx * dt;
+      mote.y += mote.vy * dt;
+      mote.z += mote.vz * dt;
+      mote.life -= dt;
+    }
+    this.motes = this.motes.filter((mote) => mote.life > 0);
+  }
+
+  private stepDemons(dt: number): void {
+    for (const d of this.demons) {
+      if (d.dead) continue;
+      d.t += dt;
+      d.hurt = Math.max(0, d.hurt - dt);
+      if (d.frost > 0) {
+        d.frost -= dt;
+        const drag = Math.exp(-7 * dt);
+        d.vx *= drag;
+        d.vy *= drag;
+        d.vz *= drag;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+        continue;
+      }
+      this.think(d, dt);
+    }
+  }
+
+  private think(d: Demon, dt: number): void {
+    const p = this.player;
+    const dx = p.x - d.x;
+    const dy = p.y - d.y;
+    const dz = p.z - d.z;
+    const dist = Math.hypot(dx, dy, dz) || 1;
+    const scale = nightSpeed(this.night) * (this.wave === 1 ? 0.68 : this.wave === 2 ? 0.86 : 1);
+    const sideX = -dz / dist;
+    const sideZ = dx / dist;
+
+    if (d.kind === "imp") {
+      const wob = Math.sin(d.t * 2.1 + d.phase) * 3.2;
+      this.steer(
+        d,
+        p.x + sideX * wob,
+        p.y + Math.sin(d.t * 1.4 + d.phase) * 1.6,
+        p.z + sideZ * wob,
+        6.4 * scale,
+        dt,
       );
-      drawFlakes(ctx, this.flakes, viewW, viewH, 12, 30);
-      drawVignette(ctx, viewW, viewH, 0, false, 0, this.t);
       return;
     }
 
-    const shake = this.shakeOffset();
-    ctx.save();
-    ctx.translate(shake.x, shake.y);
-    ctx.translate(viewW / 2 - this.cam.x, viewH / 2 - this.cam.y);
-
-    for (const item of this.pickups) drawPickup(ctx, item, this.t);
-    for (const mote of this.motes) drawMote(ctx, mote);
-    for (const demon of this.demons) drawDemon(ctx, demon);
-    for (const ring of this.novas) drawNova(ctx, ring);
-    for (const ball of this.balls) drawSnowball(ctx, ball);
-    drawParticles(ctx, this.particles);
-    for (const ghost of this.player.ghosts) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, ghost.life) * 1.6;
-      drawHero(
-        ctx,
-        {
-          ...this.player,
-          x: ghost.x,
-          y: ghost.y,
-          aim: ghost.aim,
-          face: ghost.face,
-          ghosts: [],
-          invuln: 0,
-          hurt: 0,
-          flash: 0,
-          downed: false,
-        },
-        this.t,
-      );
-      ctx.restore();
-    }
-    drawHero(ctx, this.player, this.t);
-
-    if (!this.player.downed && (this.mode === "play" || this.mode === "break")) {
-      const tip = staffEnds(
-        this.player.x,
-        this.player.y,
-        this.player.aim,
-        this.player.lean,
-        this.player.face,
-        this.t,
-      );
-      let rx = tip.tx;
-      let ry = tip.ty;
-      if (this.pointerAim && this.aimWorld) {
-        rx = this.aimWorld.x;
-        ry = this.aimWorld.y;
-      } else {
-        rx = this.player.x + Math.cos(this.player.aim) * 120;
-        ry = this.player.y + Math.sin(this.player.aim) * 120;
+    if (d.kind === "wraith") {
+      d.attackT -= dt;
+      if (d.mode === "dash") {
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+        if (d.attackT <= 0) {
+          d.mode = "seek";
+          d.attackT = 1.35;
+        }
+        return;
       }
-      const dist = Math.hypot(rx - this.player.x, ry - this.player.y);
-      if (dist > 36) drawReticle(ctx, rx, ry, this.t);
+      this.steer(d, p.x + sideX * 6, p.y + 1.2, p.z + sideZ * 6, 7.2 * scale, dt);
+      if (d.attackT <= 0 && dist < 28) {
+        d.mode = "dash";
+        d.attackT = 0.32;
+        d.vx = (dx / dist) * 24;
+        d.vy = (dy / dist) * 24;
+        d.vz = (dz / dist) * 24;
+      }
+      return;
     }
 
-    drawFloaters(ctx, this.floaters);
-    ctx.restore();
+    if (d.kind === "brute") {
+      d.attackT -= dt;
+      if (d.mode === "dash") {
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+        if (d.attackT <= 0) {
+          d.mode = "seek";
+          d.attackT = 1.6;
+        }
+        return;
+      }
+      this.steer(d, p.x, p.y, p.z, 5.4 * scale, dt);
+      if (d.attackT <= 0 && dist < 16) {
+        d.mode = "dash";
+        d.attackT = 0.38;
+        d.vx = (dx / dist) * 20;
+        d.vy = (dy / dist) * 8;
+        d.vz = (dz / dist) * 20;
+      }
+      return;
+    }
 
-    drawFlakes(ctx, this.flakes, viewW, viewH, this.windX, this.windY);
-    drawVignette(
-      ctx,
-      viewW,
-      viewH,
-      this.player.hurt,
-      this.player.hp === 1 && this.mode === "play",
-      this.novaFlash,
-      this.t,
-    );
+    d.attackT -= dt;
+    if (d.mode === "dash") {
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      if (d.attackT <= 0) {
+        d.mode = "seek";
+        d.attackT = 1.3;
+      }
+      return;
+    }
+    this.steer(d, p.x, p.y + 0.4, p.z, 4.4 * scale, dt);
+    if (d.attackT > 0) return;
+    const step = d.step % 4;
+    if (step === 0 || step === 1) this.volley(d);
+    else if (step === 2) {
+      d.mode = "dash";
+      d.vx = (dx / dist) * 18;
+      d.vy = (dy / dist) * 6;
+      d.vz = (dz / dist) * 18;
+      d.attackT = 0.42;
+      d.step += 1;
+      return;
+    } else this.summon(d);
+    d.step += 1;
+    d.attackT = 1.55;
+  }
 
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawHud(
-      ctx,
-      {
-        cssW,
-        cssH,
-        hp: this.player.hp,
-        maxHp: this.player.maxHp,
-        score: this.score,
-        combo: this.combo,
-        night: this.night,
-        wave: this.wave,
-        host: this.queue.length + this.demons.length,
-        frost: this.player.frost,
-        haste: this.player.haste,
-        dashCd: this.player.dashCd,
-        announce: this.announce,
-        tutorial: this.tutorial,
-        hurt: this.player.hurt,
-        mode: this.mode,
-        stick: this.stick,
-        touch: cssW < 900,
-      },
-      this.t,
-    );
+  private steer(d: Demon, tx: number, ty: number, tz: number, speed: number, dt: number): void {
+    const dx = tx - d.x;
+    const dy = ty - d.y;
+    const dz = tz - d.z;
+    const dist = Math.hypot(dx, dy, dz) || 1;
+    const k = 1 - Math.exp(-3.1 * dt);
+    d.vx += ((dx / dist) * speed - d.vx) * k;
+    d.vy += ((dy / dist) * speed - d.vy) * k;
+    d.vz += ((dz / dist) * speed - d.vz) * k;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.z += d.vz * dt;
+    d.y = clamp(d.y, 8, 34);
+  }
+
+  private volley(d: Demon): void {
+    const p = this.player;
+    const dx = p.x - d.x;
+    const dy = p.y - d.y;
+    const dz = p.z - d.z;
+    const dist = Math.hypot(dx, dy, dz) || 1;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      this.motes.push({
+        x: d.x,
+        y: d.y + 0.4,
+        z: d.z,
+        vx: (dx / dist) * 10 + Math.cos(a) * 2.4,
+        vy: (dy / dist) * 10 + Math.sin(a) * 1.2,
+        vz: (dz / dist) * 10 + Math.sin(a) * 2.4,
+        r: 0.42,
+        life: 4,
+      });
+    }
+    this.audio.volley();
+  }
+
+  private summon(d: Demon): void {
+    if (this.demons.length >= 7) return;
+    for (let i = 0; i < 2; i++) {
+      this.spawnDemon("imp", {
+        x: d.x + (i === 0 ? -2.2 : 2.2),
+        y: d.y,
+        z: d.z + 1.5,
+      });
+    }
+  }
+
+  private stepPickups(dt: number): void {
+    const p = this.player;
+    for (const item of this.pickups) {
+      const dx = p.x - item.x;
+      const dy = p.y - item.y;
+      const dz = p.z - item.z;
+      const dist = Math.hypot(dx, dy, dz) || 1;
+      if (dist < 7) {
+        item.vx += (dx / dist) * 18 * dt;
+        item.vy += (dy / dist) * 18 * dt;
+        item.vz += (dz / dist) * 18 * dt;
+      }
+      item.x += item.vx * dt;
+      item.y += item.vy * dt;
+      item.z += item.vz * dt;
+      item.vx *= Math.exp(-1.2 * dt);
+      item.vy *= Math.exp(-1.2 * dt);
+      item.vz *= Math.exp(-1.2 * dt);
+      item.life -= dt;
+    }
+    this.pickups = this.pickups.filter((item) => item.life > 0);
+  }
+
+  private stepNovas(dt: number): void {
+    for (const n of this.novas) {
+      n.life -= dt;
+      n.r = Math.min(n.max, n.r + dt * 34);
+      for (const d of this.demons) {
+        if (d.dead || n.hit.has(d.id)) continue;
+        const dx = d.x - n.x;
+        const dy = d.y - n.y;
+        const dz = d.z - n.z;
+        if (dx * dx + dy * dy + dz * dz <= (n.r + d.r) * (n.r + d.r)) {
+          n.hit.add(d.id);
+          this.hurtDemon(d, 2, true);
+        }
+      }
+      this.motes = this.motes.filter((mote) => {
+        const dx = mote.x - n.x;
+        const dy = mote.y - n.y;
+        const dz = mote.z - n.z;
+        return dx * dx + dy * dy + dz * dz > n.r * n.r;
+      });
+    }
+    this.novas = this.novas.filter((n) => n.life > 0);
+  }
+
+  private separate(): void {
+    const list = this.demons;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a || a.dead) continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        if (!b || b.dead) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dz = b.z - a.z;
+        const min = a.r + b.r;
+        const dist = Math.hypot(dx, dy, dz) || 0.001;
+        if (dist >= min) continue;
+        const push = (min - dist) * 0.5;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const nz = dz / dist;
+        a.x -= nx * push;
+        a.y -= ny * push;
+        a.z -= nz * push;
+        b.x += nx * push;
+        b.y += ny * push;
+        b.z += nz * push;
+      }
+    }
+  }
+
+  private collide(): void {
+    const p = this.player;
+    for (const b of this.balls) {
+      let spent = false;
+      for (const d of this.demons) {
+        if (d.dead) continue;
+        if (hitsSegment(b.px, b.py, b.pz, b.x, b.y, b.z, d.x, d.y, d.z, d.r * 0.82 + b.r)) {
+          this.hurtDemon(d, 1, false);
+          spent = true;
+          break;
+        }
+      }
+      if (spent) {
+        b.life = 0;
+        continue;
+      }
+      for (const mote of this.motes) {
+        if (hitsSegment(b.px, b.py, b.pz, b.x, b.y, b.z, mote.x, mote.y, mote.z, mote.r + b.r)) {
+          mote.life = 0;
+          b.life = 0;
+          this.score += 15;
+          this.player.frost = Math.min(1, this.player.frost + 0.04);
+          this.burst(mote.x, mote.y, mote.z, 6, 0xffd0d4, 2);
+          break;
+        }
+      }
+    }
+    this.balls = this.balls.filter((b) => b.life > 0);
+    this.motes = this.motes.filter((mote) => mote.life > 0);
+
+    for (const d of this.demons) {
+      if (!d.dead) this.touchPlayer(d.x, d.y, d.z, d.r * 0.78);
+    }
+    for (const mote of this.motes) {
+      const dx = p.x - mote.x;
+      const dy = p.y - mote.y;
+      const dz = p.z - mote.z;
+      if (dx * dx + dy * dy + dz * dz < (0.9 + mote.r) * (0.9 + mote.r)) {
+        mote.life = 0;
+        this.touchPlayer(mote.x, mote.y, mote.z, mote.r);
+      }
+    }
+    for (const item of this.pickups) {
+      const dx = p.x - item.x;
+      const dy = p.y - item.y;
+      const dz = p.z - item.z;
+      if (dx * dx + dy * dy + dz * dz < 2.2 * 2.2) {
+        item.life = 0;
+        this.takePickup(item);
+      }
+    }
+    this.pickups = this.pickups.filter((item) => item.life > 0);
+    this.demons = this.demons.filter((d) => !d.dead);
+  }
+
+  private hurtDemon(d: Demon, dmg: number, nova: boolean): void {
+    if (d.dead) return;
+    d.hp -= dmg;
+    d.hurt = 0.14;
+    if (nova) d.frost = Math.max(d.frost, 1.35);
+    const dx = d.x - this.player.x;
+    const dy = d.y - this.player.y;
+    const dz = d.z - this.player.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const kick = nova ? 8 : 3.2;
+    d.vx += (dx / len) * kick;
+    d.vy += (dy / len) * kick;
+    d.vz += (dz / len) * kick;
+    if (d.hp <= 0) this.killDemon(d);
+    else {
+      this.player.frost = Math.min(1, this.player.frost + 0.12);
+      this.audio.chip();
+      this.burst(d.x, d.y, d.z, 6, 0xe7f6ff, 2);
+    }
+  }
+
+  private killDemon(d: Demon): void {
+    if (d.dead) return;
+    d.dead = true;
+    d.hp = 0;
+    if (this.comboT > 0) this.combo += 1;
+    else this.combo = 1;
+    this.comboT = 2.35;
+    const gained = demonScore(d.kind) * this.combo;
+    this.score += gained;
+    this.shattered += 1;
+    this.player.frost = Math.min(1, this.player.frost + (d.kind === "boss" ? 0.55 : 0.22));
+    this.floatAt(d.x, d.y + d.r + 0.4, d.z, `+${gained}`, "#f4fbff");
+    this.burst(d.x, d.y, d.z, d.kind === "boss" ? 36 : 16, 0xe9f8ff, d.kind === "boss" ? 7 : 3.5);
+    this.burst(d.x, d.y, d.z, 8, 0x1a1020, 2);
+    this.shake = Math.min(1, this.shake + (d.kind === "boss" ? 0.95 : 0.28));
+    this.audio.shatter(this.combo);
+    if (d.kind === "boss") {
+      this.announce = { title: "The crown breaks", sub: "Finish whatever still flies.", life: 1.7 };
+      this.dropAt(d.x - 1.6, d.y, d.z, "heart");
+      this.dropAt(d.x + 1.6, d.y, d.z, "haste");
+      return;
+    }
+    const drop = dropFor(d.kind, Math.random());
+    if (drop) this.dropAt(d.x, d.y, d.z, drop);
+  }
+
+  private dropAt(x: number, y: number, z: number, kind: "heart" | "haste"): void {
+    this.pickups.push({
+      id: this.nextPickup++,
+      kind,
+      x,
+      y,
+      z,
+      vx: (Math.random() - 0.5) * 2,
+      vy: 1.2,
+      vz: (Math.random() - 0.5) * 2,
+      life: 11,
+    });
+  }
+
+  private takePickup(item: Pickup): void {
+    if (item.kind === "heart") {
+      if (this.player.hp < this.player.maxHp) {
+        this.player.hp += 1;
+        this.floatAt(this.player.x, this.player.y + 0.4, this.player.z, "mended", "#d7f4ff");
+      } else {
+        this.score += 200;
+        this.floatAt(this.player.x, this.player.y + 0.4, this.player.z, "+200", "#d7f4ff");
+      }
+    } else {
+      this.player.haste = 5;
+      this.floatAt(this.player.x, this.player.y + 0.4, this.player.z, "swift snow", "#ffe1a8");
+    }
+    this.audio.pickup();
+  }
+
+  private touchPlayer(x: number, y: number, z: number, r: number): void {
+    const p = this.player;
+    if (p.downed || p.invuln > 0 || p.dashT > 0) return;
+    const dx = p.x - x;
+    const dy = p.y - y;
+    const dz = p.z - z;
+    const reach = 0.85 + r;
+    if (dx * dx + dy * dy + dz * dz > reach * reach) return;
+    p.hp -= 1;
+    p.invuln = 1.25;
+    p.hurt = 0.45;
+    this.shake = Math.min(1, this.shake + 0.7);
+    this.combo = 0;
+    this.comboT = 0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    p.vx = (dx / len) * 14;
+    p.vy = (dy / len) * 6;
+    p.vz = (dz / len) * 14;
+    this.audio.hurt();
+    if (p.hp <= 0) this.down();
+  }
+
+  private down(): void {
+    const p = this.player;
+    p.downed = true;
+    p.hp = 0;
+    this.mode = "over";
+    this.shake = 1;
+    this.announce = null;
+    this.burst(p.x, p.y, p.z, 28, 0xd7f4ff, 5);
+    this.audio.fall();
+    this.saveBest();
   }
 
   private beginWave(): void {
     this.queue = planWave(this.wave);
     this.spawned = 0;
-    this.spawnCd = 0.75;
+    this.spawnCd = 0.4;
     this.announce = waveCopy(this.wave);
     if (this.wave === 5) this.audio.boss();
   }
@@ -394,9 +910,9 @@ export class SkyHunt {
     this.audio.wave();
     if (this.player.hp < this.player.maxHp) {
       this.player.hp += 1;
-      this.floatAt(this.player.x, this.player.y - 40, "frost mends", "#d7f4ff");
+      this.floatAt(this.player.x, this.player.y + 0.5, this.player.z, "frost mends", "#d7f4ff");
     }
-    this.burst(this.player.x, this.player.y, 18, "#e7f7ff", "spark");
+    this.burst(this.player.x, this.player.y, this.player.z, 18, 0xe7f7ff, 4);
     if (this.wave >= 5) {
       this.pendingVictory = 1.4;
       this.announce = { title: "Night broken", sub: "The host is shattered.", life: 1.8 };
@@ -430,7 +946,7 @@ export class SkyHunt {
     if (this.queue.length === 0 && this.demons.length === 0 && this.spawned > 0) this.clearWave();
   }
 
-  private stepSpawns(dt: number, m: Metrics): void {
+  private stepSpawns(dt: number): void {
     if (this.mode !== "play" || this.pendingVictory > 0 || this.queue.length === 0) return;
     this.spawnCd -= dt;
     if (this.spawnCd > 0) return;
@@ -439,705 +955,104 @@ export class SkyHunt {
     if (next !== "boss" && this.demons.length >= 6) return;
     this.queue.shift();
     this.spawned += 1;
-    this.spawnDemon(next, m);
-    this.spawnCd = next === "boss" ? 0.9 : this.wave === 1 ? 0.9 : 0.48;
+    this.spawnDemon(next);
+    this.spawnCd = next === "boss" ? 0.9 : this.wave === 1 ? 0.95 : 0.5;
   }
 
-  private spawnDemon(kind: DemonKind, m: Metrics, at?: AimPoint): void {
+  private spawnDemon(kind: DemonKind, at?: { x: number; y: number; z: number }): void {
+    const p = this.player;
     const hp = demonHp(kind, this.night);
-    const r = demonRadius(kind);
+    const r = worldRadius(kind);
     let x = 0;
-    let y = 0;
+    let y = 16;
+    let z = 0;
     if (at) {
       x = at.x;
       y = at.y;
+      z = at.z;
     } else {
-      const angle = this.spawned * 2.39996 + this.wave * 0.9 + (Math.random() - 0.5) * 0.45;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const reachX = Math.abs(cos) > 0.05 ? (m.viewW / 2 + 90) / Math.abs(cos) : 4000;
-      const reachY = Math.abs(sin) > 0.05 ? (m.viewH / 2 + 90) / Math.abs(sin) : 4000;
-      const dist = Math.min(reachX, reachY) + 30 + Math.random() * 70;
-      x = this.player.x + cos * dist;
-      y = this.player.y + sin * dist;
+      const spread = (this.wave === 1 ? 0.5 : 0.95) * (Math.random() - 0.5);
+      const yaw = p.yaw + spread;
+      const pitch = clamp((Math.random() - 0.5) * (this.wave === 1 ? 0.28 : 0.5), -0.4, 0.4);
+      const dist = (kind === "boss" ? 28 : this.wave === 1 ? 14 : 20) + Math.random() * 8;
+      const cp = Math.cos(pitch);
+      x = p.x - Math.sin(yaw) * cp * dist;
+      y = clamp(p.y + Math.sin(pitch) * dist * 0.45, 10, 30);
+      z = p.z - Math.cos(yaw) * cp * dist;
+      const flat = Math.hypot(x, z) || 1;
+      if (flat > 60) {
+        x *= 60 / flat;
+        z *= 60 / flat;
+      }
     }
-    const demon: Demon = {
+    this.demons.push({
       id: this.nextId++,
       kind,
       x,
       y,
+      z,
       vx: 0,
       vy: 0,
+      vz: 0,
       hp,
       maxHp: hp,
       r,
       hurt: 0,
       frost: 0,
-      t: Math.random() * 4,
+      t: 0,
       phase: Math.random() * Math.PI * 2,
-      spin: Math.random() < 0.5 ? -1 : 1,
-      facing: 0,
       mode: "seek",
-      attackT: kind === "boss" ? 1.7 : kind === "brute" ? 1.5 : 1.1,
-      telegraph: 0,
-      lockX: x,
-      lockY: y,
+      attackT: kind === "boss" ? 1.6 : 1.2,
       step: 0,
       dead: false,
-    };
-    this.demons.push(demon);
-    this.burst(x, y, kind === "boss" ? 26 : 10, "#140e18", "smoke");
-    if (kind === "boss") this.shake = Math.min(1, this.shake + 0.6);
-  }
-
-  private stepPlayer(dt: number, intent: Intent): void {
-    const p = this.player;
-    for (const g of p.ghosts) g.life -= dt;
-    p.ghosts = p.ghosts.filter((g) => g.life > 0);
-    if (p.downed) return;
-
-    if (intent.aim) {
-      const dx = intent.aim.x - p.x;
-      const dy = intent.aim.y - p.y;
-      if (dx * dx + dy * dy > 36) p.aim = Math.atan2(dy, dx);
-    } else if (intent.ax * intent.ax + intent.ay * intent.ay > 0.04) {
-      p.aim = Math.atan2(intent.ay, intent.ax);
-    }
-    if (Math.cos(p.aim) > 0.18) p.face = 1;
-    else if (Math.cos(p.aim) < -0.18) p.face = -1;
-
-    if (p.dashT > 0) {
-      p.dashT -= dt;
-      if (p.ghosts.length < 8) {
-        p.ghosts.push({ x: p.x, y: p.y, aim: p.aim, face: p.face, life: 0.28 });
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      this.trail(p.x, p.y, -p.vx, -p.vy);
-      p.lean = damp(p.lean, clamp(p.vy / 700, -0.4, 0.4), 8, dt);
-      return;
-    }
-
-    let ax = intent.ax;
-    let ay = intent.ay;
-    const len = Math.hypot(ax, ay);
-    if (len > 1) {
-      ax /= len;
-      ay /= len;
-    }
-    p.vx += ax * 1500 * dt;
-    p.vy += ay * 1500 * dt;
-    const drag = Math.exp(-2.5 * dt);
-    p.vx *= drag;
-    p.vy *= drag;
-    const sp = Math.hypot(p.vx, p.vy);
-    const max = 330;
-    if (sp > max) {
-      p.vx = (p.vx / sp) * max;
-      p.vy = (p.vy / sp) * max;
-    }
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.lean = damp(p.lean, clamp(p.vy / 800, -0.32, 0.32), 6, dt);
-    if (sp > 140 && Math.random() < dt * 16) this.trail(p.x, p.y, -p.vx, -p.vy);
-  }
-
-  private tryDash(intent: Intent): void {
-    const p = this.player;
-    if (p.downed || p.dashCd > 0 || p.dashT > 0) return;
-    let dx = intent.ax;
-    let dy = intent.ay;
-    if (dx * dx + dy * dy < 0.04) {
-      dx = Math.cos(p.aim);
-      dy = Math.sin(p.aim);
-    }
-    const len = Math.hypot(dx, dy) || 1;
-    p.vx = (dx / len) * 740;
-    p.vy = (dy / len) * 740;
-    p.dashT = 0.22;
-    p.dashCd = DASH_COOLDOWN;
-    this.burst(p.x, p.y, 12, "#f4fbff", "spark");
-    this.audio.dash();
-  }
-
-  private tryNova(): void {
-    if (this.player.downed) return;
-    if (this.player.frost < 1) {
-      this.audio.deny();
-      return;
-    }
-    this.player.frost = 0;
-    this.novas.push({ x: this.player.x, y: this.player.y, r: 18, hit: new Set() });
-    this.audio.nova();
-    this.novaFlash = 0.22;
-    this.shake = Math.min(1, this.shake + 0.4);
-  }
-
-  private stepShooting(fire: boolean): void {
-    const p = this.player;
-    if (!fire || p.fireCd > 0 || p.downed) return;
-    p.fireCd = p.haste > 0 ? 0.07 : 0.135;
-    const staff = staffEnds(p.x, p.y, p.aim, p.lean, p.face, this.t);
-    const spread = (Math.random() - 0.5) * 0.05;
-    const a = p.aim + spread;
-    const speed = 860;
-    this.balls.push({
-      x: staff.tx,
-      y: staff.ty,
-      px: staff.tx,
-      py: staff.ty,
-      vx: Math.cos(a) * speed + p.vx * 0.22,
-      vy: Math.sin(a) * speed + p.vy * 0.22,
-      r: 11,
-      life: 1.05,
-      spin: Math.random() * 4,
-      haste: p.haste > 0,
     });
-    p.flash = 0.07;
-    this.audio.shoot();
-    this.burst(staff.tx, staff.ty, 4, "#e7f6ff", "spark");
+    this.burst(x, y, z, kind === "boss" ? 20 : 8, 0x140e18, 2);
+    if (kind === "boss") this.shake = Math.min(1, this.shake + 0.55);
   }
 
-  private stepBalls(dt: number): void {
-    for (const b of this.balls) {
-      b.px = b.x;
-      b.py = b.y;
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      b.life -= dt;
-      b.spin += dt * 9;
+  private stepSparks(dt: number): void {
+    for (const s of this.sparks) {
+      s.life -= dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      s.vx *= Math.exp(-1.5 * dt);
+      s.vy *= Math.exp(-1.5 * dt);
+      s.vz *= Math.exp(-1.5 * dt);
     }
-    this.balls = this.balls.filter((b) => b.life > 0);
-  }
-
-  private stepDemons(dt: number): void {
-    for (const d of this.demons) {
-      if (d.dead) continue;
-      d.t += dt;
-      d.hurt = Math.max(0, d.hurt - dt);
-      if (d.frost > 0) {
-        d.frost -= dt;
-        d.vx *= Math.exp(-8 * dt);
-        d.vy *= Math.exp(-8 * dt);
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        continue;
-      }
-      d.telegraph = 0;
-      this.think(d, dt);
-    }
-  }
-
-  private think(d: Demon, dt: number): void {
-    const p = this.player;
-    const px = p.x + p.vx * 0.32;
-    const py = p.y + p.vy * 0.32;
-    const dx = px - d.x;
-    const dy = py - d.y;
-    const dist = Math.hypot(dx, dy) || 1;
-    const scale = nightSpeed(this.night) * (this.wave === 1 ? 0.68 : this.wave === 2 ? 0.86 : 1);
-
-    if (d.kind === "imp") {
-      const ang = Math.atan2(dy, dx);
-      const wob = Math.sin(d.t * 2.3 + d.phase) * 100;
-      this.steer(
-        d,
-        px + Math.cos(ang + Math.PI / 2) * wob,
-        py + Math.sin(ang + Math.PI / 2) * wob,
-        158 * scale,
-        3.5,
-        dt,
-      );
-      return;
-    }
-
-    if (d.kind === "wraith") {
-      d.attackT -= dt;
-      if (d.mode === "dash") {
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        d.facing = Math.atan2(d.vy, d.vx);
-        if (d.attackT <= 0) {
-          d.mode = "seek";
-          d.attackT = 1.3 + Math.random() * 0.5;
-        }
-        return;
-      }
-      const ang = Math.atan2(dy, dx);
-      this.steer(
-        d,
-        p.x + Math.cos(ang + d.spin * 1.15) * 150,
-        p.y + Math.sin(ang + d.spin * 1.15) * 150,
-        175 * scale,
-        4,
-        dt,
-      );
-      if (d.attackT <= 0 && dist < 540) {
-        d.mode = "dash";
-        d.attackT = 0.28;
-        d.vx = (dx / dist) * 540;
-        d.vy = (dy / dist) * 540;
-      }
-      return;
-    }
-
-    if (d.kind === "brute") {
-      this.heavyThink(d, dt, px, py, dist, 92 * scale, 460, 0.5, 2.15);
-      return;
-    }
-
-    d.attackT -= dt;
-    if (d.mode === "tele" || d.mode === "lunge") {
-      this.heavyThink(d, dt, px, py, dist, 130 * scale, 430, 0.58, 1.5);
-      return;
-    }
-    const bearing = Math.atan2(d.y - p.y, d.x - p.x);
-    const orbit = bearing + d.spin * 0.85;
-    this.steer(d, p.x + Math.cos(orbit) * 270, p.y + Math.sin(orbit) * 270, 130 * scale, 2.2, dt);
-    if (d.attackT > 0) return;
-    const pattern = d.step % 4;
-    if (pattern === 2) {
-      d.mode = "tele";
-      d.attackT = 0.58;
-      d.lockX = p.x + p.vx * 0.25;
-      d.lockY = p.y + p.vy * 0.25;
-      return;
-    }
-    if (pattern === 3) {
-      this.summonImps(d);
-      d.attackT = 2.4;
-      d.step = (d.step + 1) % 4;
-      return;
-    }
-    this.volley(d, px, py);
-    d.attackT = 2.15;
-    d.step = (d.step + 1) % 4;
-  }
-
-  private heavyThink(
-    d: Demon,
-    dt: number,
-    px: number,
-    py: number,
-    dist: number,
-    cruise: number,
-    lunge: number,
-    teleTime: number,
-    recover: number,
-  ): void {
-    if (d.kind !== "boss") d.attackT -= dt;
-    if (d.mode === "tele") {
-      d.telegraph = 1;
-      d.vx *= Math.exp(-7 * dt);
-      d.vy *= Math.exp(-7 * dt);
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-      if (d.attackT <= 0) {
-        const lx = d.lockX - d.x;
-        const ly = d.lockY - d.y;
-        const l = Math.hypot(lx, ly) || 1;
-        d.vx = (lx / l) * lunge;
-        d.vy = (ly / l) * lunge;
-        d.mode = "lunge";
-        d.attackT = d.kind === "boss" ? 0.45 : 0.36;
-      }
-      return;
-    }
-    if (d.mode === "lunge") {
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-      d.facing = Math.atan2(d.vy, d.vx);
-      if (d.attackT <= 0) {
-        d.mode = "seek";
-        d.attackT = recover;
-        if (d.kind === "boss") d.step = (d.step + 1) % 4;
-      }
-      return;
-    }
-    if (d.kind === "boss") return;
-    this.steer(d, px, py, cruise, 2.4, dt);
-    if (d.attackT <= 0 && dist < 460) {
-      d.mode = "tele";
-      d.attackT = teleTime;
-      d.lockX = this.player.x;
-      d.lockY = this.player.y;
-    }
-  }
-
-  private summonImps(d: Demon): void {
-    for (let i = 0; i < 2; i++) {
-      if (this.demons.length >= 7) return;
-      const a = Math.random() * Math.PI * 2;
-      this.spawnDemon("imp", { cssW: 1, cssH: 1, dpr: 1, scale: 1, viewW: 800, viewH: 600 }, {
-        x: d.x + Math.cos(a) * 78,
-        y: d.y + Math.sin(a) * 78,
-      });
-    }
-    this.audio.volley();
-  }
-
-  private volley(d: Demon, px: number, py: number): void {
-    const base = Math.atan2(py - d.y, px - d.x);
-    const count = 7;
-    const speed = 150 + (this.night - 1) * 14;
-    for (let i = 0; i < count; i++) {
-      const a = base + (i - (count - 1) / 2) * 0.16;
-      this.motes.push({
-        x: d.x + Math.cos(a) * (d.r + 10),
-        y: d.y + Math.sin(a) * (d.r + 10),
-        vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed,
-        life: 4.3,
-        r: 7,
-      });
-    }
-    this.audio.volley();
-  }
-
-  private steer(d: Demon, tx: number, ty: number, speed: number, turn: number, dt: number): void {
-    const dx = tx - d.x;
-    const dy = ty - d.y;
-    const dist = Math.hypot(dx, dy) || 1;
-    const sp = speed * (dist > 920 ? 1.5 : 1);
-    const k = 1 - Math.exp(-turn * dt);
-    d.vx += ((dx / dist) * sp - d.vx) * k;
-    d.vy += ((dy / dist) * sp - d.vy) * k;
-    d.x += d.vx * dt;
-    d.y += d.vy * dt;
-    d.facing = Math.atan2(d.vy, d.vx);
-  }
-
-  private stepMotes(dt: number): void {
-    const p = this.player;
-    for (const m of this.motes) {
-      const want = Math.atan2(p.y - m.y, p.x - m.x);
-      const a = Math.atan2(m.vy, m.vx);
-      const diff = clamp(wrapAngle(want - a), -0.75 * dt, 0.75 * dt);
-      const na = a + diff;
-      const sp = Math.hypot(m.vx, m.vy);
-      m.vx = Math.cos(na) * sp;
-      m.vy = Math.sin(na) * sp;
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      m.life -= dt;
-    }
-  }
-
-  private stepPickups(dt: number): void {
-    for (const item of this.pickups) {
-      item.x += item.vx * dt;
-      item.y += item.vy * dt;
-      item.vx *= Math.exp(-0.5 * dt);
-      item.vy *= Math.exp(-0.5 * dt);
-      item.life -= dt;
-    }
-  }
-
-  private stepNovas(dt: number): void {
-    for (const ring of this.novas) {
-      ring.r += dt * 560;
-      for (const d of this.demons) {
-        if (d.dead || ring.hit.has(d.id)) continue;
-        const dx = d.x - ring.x;
-        const dy = d.y - ring.y;
-        if (dx * dx + dy * dy <= (ring.r + d.r) * (ring.r + d.r)) {
-          ring.hit.add(d.id);
-          this.hurtDemon(d, 2, true);
-        }
-      }
-      for (const m of this.motes) {
-        const dx = m.x - ring.x;
-        const dy = m.y - ring.y;
-        if (dx * dx + dy * dy <= (ring.r + m.r) * (ring.r + m.r)) m.life = 0;
-      }
-    }
-    this.novas = this.novas.filter((ring) => ring.r < 250);
-  }
-
-  private collide(): void {
-    const kept: Snowball[] = [];
-    for (const b of this.balls) {
-      let bestT: number | null = null;
-      let best: Demon | null = null;
-      for (const d of this.demons) {
-        if (d.dead) continue;
-        const t = segmentHit(b.px, b.py, b.x, b.y, d.x, d.y, d.r + b.r * 0.35);
-        if (t !== null && (bestT === null || t < bestT)) {
-          bestT = t;
-          best = d;
-        }
-      }
-      if (best && bestT !== null) {
-        const ix = b.px + (b.x - b.px) * bestT;
-        const iy = b.py + (b.y - b.py) * bestT;
-        this.hurtDemon(best, 1, false);
-        this.burst(ix, iy, 7, "#e7f7ff", "shard");
-        continue;
-      }
-      let ate = false;
-      for (const m of this.motes) {
-        if (m.life <= 0) continue;
-        if (segmentHit(b.px, b.py, b.x, b.y, m.x, m.y, m.r + b.r) !== null) {
-          m.life = 0;
-          ate = true;
-          this.score += 15;
-          this.player.frost = Math.min(1, this.player.frost + 0.05);
-          this.burst(m.x, m.y, 4, "#ffb0a0", "spark");
-          this.audio.chip();
-          break;
-        }
-      }
-      if (!ate) kept.push(b);
-    }
-    this.balls = kept;
-
-    for (const d of this.demons) {
-      if (!d.dead) this.touchPlayer(d.x, d.y, d.r * 0.82);
-    }
-    for (const m of this.motes) {
-      if (m.life > 0) this.touchPlayer(m.x, m.y, m.r);
-    }
-    this.motes = this.motes.filter((m) => m.life > 0);
-
-    for (const item of this.pickups) {
-      const dx = item.x - this.player.x;
-      const dy = item.y - this.player.y;
-      if (dx * dx + dy * dy < 34 * 34) {
-        item.life = 0;
-        this.takePickup(item);
-      }
-    }
-    this.pickups = this.pickups.filter((item) => item.life > 0);
-    this.demons = this.demons.filter((d) => !d.dead);
-  }
-
-  private hurtDemon(d: Demon, dmg: number, nova: boolean): void {
-    if (d.dead) return;
-    d.hp -= dmg;
-    d.hurt = 0.12;
-    if (nova) d.frost = Math.max(d.frost, 1.35);
-    const ang = Math.atan2(d.y - this.player.y, d.x - this.player.x);
-    d.vx += Math.cos(ang) * (nova ? 140 : 46);
-    d.vy += Math.sin(ang) * (nova ? 140 : 46);
-    if (d.hp <= 0) this.killDemon(d);
-    else {
-      this.player.frost = Math.min(1, this.player.frost + 0.12);
-      this.audio.chip();
-    }
-  }
-
-  private killDemon(d: Demon): void {
-    if (d.dead) return;
-    d.dead = true;
-    d.hp = 0;
-    if (this.comboT > 0) this.combo += 1;
-    else this.combo = 1;
-    this.comboT = 2.35;
-    const gained = demonScore(d.kind) * this.combo;
-    this.score += gained;
-    this.shattered += 1;
-    this.player.frost = Math.min(1, this.player.frost + (d.kind === "boss" ? 0.55 : 0.22));
-    this.floatAt(d.x, d.y - d.r - 8, `+${gained}`, "#f4fbff");
-    this.burst(d.x, d.y, d.kind === "boss" ? 34 : 14, "#e9f8ff", "shard");
-    this.burst(d.x, d.y, d.kind === "boss" ? 16 : 8, "#121018", "smoke");
-    this.shake = Math.min(1, this.shake + (d.kind === "boss" ? 0.95 : 0.3));
-    this.hitStop = d.kind === "boss" ? 0.09 : 0.03;
-    this.audio.shatter(this.combo);
-    if (d.kind === "boss") {
-      this.announce = { title: "The crown breaks", sub: "Finish whatever still flies.", life: 1.7 };
-      this.dropAt(d.x - 16, d.y, "heart");
-      this.dropAt(d.x + 16, d.y, "haste");
-      return;
-    }
-    const drop = dropFor(d.kind, Math.random());
-    if (drop) this.dropAt(d.x, d.y, drop);
-  }
-
-  private dropAt(x: number, y: number, kind: "heart" | "haste"): void {
-    const a = Math.random() * Math.PI * 2;
-    this.pickups.push({
-      kind,
-      x,
-      y,
-      vx: Math.cos(a) * 30,
-      vy: Math.sin(a) * 30,
-      life: 9,
-    });
-  }
-
-  private takePickup(item: Pickup): void {
-    if (item.kind === "heart") {
-      if (this.player.hp < this.player.maxHp) {
-        this.player.hp += 1;
-        this.floatAt(this.player.x, this.player.y - 28, "mended", "#d7f4ff");
-      } else {
-        this.score += 200;
-        this.floatAt(this.player.x, this.player.y - 28, "+200", "#d7f4ff");
-      }
-    } else {
-      this.player.haste = 5;
-      this.floatAt(this.player.x, this.player.y - 28, "swift snow", "#ffe1a8");
-    }
-    this.audio.pickup();
-  }
-
-  private touchPlayer(x: number, y: number, r: number): void {
-    const p = this.player;
-    if (p.downed || p.invuln > 0 || p.dashT > 0) return;
-    const dx = p.x - x;
-    const dy = p.y - y;
-    const rr = 15 + r;
-    if (dx * dx + dy * dy > rr * rr) return;
-    p.hp -= 1;
-    p.invuln = 1.25;
-    p.hurt = 0.45;
-    this.shake = Math.min(1, this.shake + 0.7);
-    this.combo = 0;
-    this.comboT = 0;
-    const len = Math.hypot(dx, dy) || 1;
-    p.vx = (dx / len) * 280;
-    p.vy = (dy / len) * 280;
-    this.audio.hurt();
-    if (p.hp <= 0) this.down();
-  }
-
-  private down(): void {
-    const p = this.player;
-    p.downed = true;
-    p.hp = 0;
-    this.mode = "over";
-    this.shake = 1;
-    this.announce = null;
-    this.burst(p.x, p.y, 28, "#d7f4ff", "shard");
-    this.audio.fall();
-    this.saveBest();
-  }
-
-  private followCam(dt: number): void {
-    const p = this.player;
-    const tx = p.x + Math.cos(p.aim) * 30 + p.vx * 0.14;
-    const ty = p.y + Math.sin(p.aim) * 20 + p.vy * 0.14;
-    this.cam.x = damp(this.cam.x, tx, 4.4, dt);
-    this.cam.y = damp(this.cam.y, ty, 4.4, dt);
-  }
-
-  private readIntent(input: Input, m: Metrics): Intent {
-    let ax = 0;
-    let ay = 0;
-    if (input.keys.has("KeyA") || input.keys.has("ArrowLeft")) ax -= 1;
-    if (input.keys.has("KeyD") || input.keys.has("ArrowRight")) ax += 1;
-    if (input.keys.has("KeyW") || input.keys.has("ArrowUp")) ay -= 1;
-    if (input.keys.has("KeyS") || input.keys.has("ArrowDown")) ay += 1;
-    const stickVec = input.stickVector();
-    const stick = stickVec ? input.stickCss() : null;
-    if (stickVec) {
-      ax = stickVec.x;
-      ay = stickVec.y;
-    }
-    let aim: AimPoint | null = null;
-    let pointerAim = false;
-    if (input.aimTouch) {
-      aim = this.cssToWorld(input.aimTouch.x, input.aimTouch.y, m);
-      pointerAim = true;
-    } else if (input.mouseValid) {
-      aim = this.cssToWorld(input.mouseX, input.mouseY, m);
-      pointerAim = true;
-    }
-    return {
-      ax,
-      ay,
-      aim,
-      pointerAim,
-      fire: input.keys.has("Space") || input.mouseDown || input.aimDown,
-      dash: input.consumeDash(),
-      nova: input.consumeNova(),
-      stick,
-    };
-  }
-
-  private cssToWorld(x: number, y: number, m: Metrics): AimPoint {
-    const scale = m.cssW / m.viewW;
-    const shake = this.shakeOffset();
-    const vx = x / scale - shake.x;
-    const vy = y / scale - shake.y;
-    return { x: vx - m.viewW / 2 + this.cam.x, y: vy - m.viewH / 2 + this.cam.y };
-  }
-
-  private shakeOffset(): { x: number; y: number } {
-    const mag = this.shake * this.shake * 10;
-    return { x: Math.sin(this.t * 80) * mag, y: Math.cos(this.t * 67) * mag };
-  }
-
-  private driftFlakes(dt: number, speed = 0): void {
-    const fall = 0.08 + Math.min(speed, 400) * 0.00004;
-    for (const f of this.flakes) {
-      f.u += f.drift * dt - this.windX * 0.00008 * dt;
-      f.v += f.sp * dt + fall * dt * (0.4 + f.z) - this.windY * 0.00008 * dt;
-      f.u = wrapUnit(f.u);
-      f.v = wrapUnit(f.v);
-    }
-  }
-
-  private stepParticles(dt: number): void {
-    for (const p of this.particles) {
-      p.life -= dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= Math.exp(-1.4 * dt);
-      p.vy *= Math.exp(-1.4 * dt);
-      p.rot += p.spin * dt;
-    }
-    this.particles = this.particles.filter((p) => p.life > 0);
+    this.sparks = this.sparks.filter((s) => s.life > 0);
+    if (this.sparks.length > 240) this.sparks.splice(0, this.sparks.length - 240);
   }
 
   private stepFloaters(dt: number): void {
     for (const f of this.floaters) {
       f.life -= dt;
-      f.y -= 28 * dt;
+      f.y += 1.1 * dt;
     }
     this.floaters = this.floaters.filter((f) => f.life > 0);
   }
 
-  private burst(x: number, y: number, count: number, color: string, kind: Particle["kind"]): void {
+  private burst(x: number, y: number, z: number, count: number, color: number, speed: number): void {
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 40 + Math.random() * 160;
-      this.particles.push({
+      const v = randomDir();
+      const sp = speed * (0.4 + Math.random());
+      this.sparks.push({
         x,
         y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp,
-        life: 0.35 + Math.random() * 0.35,
-        max: 0.7,
-        size: kind === "smoke" ? 6 + Math.random() * 8 : 2 + Math.random() * 3.5,
+        z,
+        vx: v.x * sp,
+        vy: v.y * sp,
+        vz: v.z * sp,
+        life: 0.28 + Math.random() * 0.35,
+        max: 0.63,
         color,
-        rot: Math.random() * 6,
-        spin: (Math.random() - 0.5) * 8,
-        kind,
       });
     }
-    if (this.particles.length > 420) this.particles.splice(0, this.particles.length - 420);
   }
 
-  private trail(x: number, y: number, vx: number, vy: number): void {
-    this.particles.push({
-      x,
-      y,
-      vx: vx * 0.05 + (Math.random() - 0.5) * 20,
-      vy: vy * 0.05 + (Math.random() - 0.5) * 20,
-      life: 0.35,
-      max: 0.35,
-      size: 2.2,
-      color: "#e7f6ff",
-      rot: 0,
-      spin: 0,
-      kind: "puff",
-    });
-  }
-
-  private floatAt(x: number, y: number, text: string, color: string): void {
-    this.floaters.push({ x, y, text, life: 0.9, max: 0.9, color });
-    if (this.floaters.length > 20) this.floaters.shift();
+  private floatAt(x: number, y: number, z: number, text: string, color: string): void {
+    this.floaters.push({ id: this.nextFloat++, x, y, z, text, life: 0.9, max: 0.9, color });
+    if (this.floaters.length > 16) this.floaters.shift();
   }
 
   private saveBest(): void {
@@ -1161,12 +1076,13 @@ export class SkyHunt {
 function makePlayer(): Player {
   return {
     x: 0,
-    y: 0,
+    y: 17,
+    z: 18,
     vx: 0,
     vy: 0,
-    aim: -0.4,
-    face: 1,
-    lean: 0,
+    vz: 0,
+    yaw: 0,
+    pitch: -0.04,
     hp: 5,
     maxHp: 5,
     invuln: 0,
@@ -1176,16 +1092,27 @@ function makePlayer(): Player {
     dashT: 0,
     dashCd: 0,
     haste: 0,
-    flash: 0,
     downed: false,
-    ghosts: [],
   };
+}
+
+function worldRadius(kind: DemonKind): number {
+  switch (kind) {
+    case "imp":
+      return 1.15;
+    case "brute":
+      return 1.7;
+    case "wraith":
+      return 1.25;
+    case "boss":
+      return 3.05;
+  }
 }
 
 function waveCopy(wave: number): Announce {
   switch (wave) {
     case 1:
-      return { title: "Wave 1", sub: "Five in the dark. Break them.", life: 2.2 };
+      return { title: "Wave 1", sub: "Five in the dark. Turn, then break them.", life: 2.4 };
     case 2:
       return { title: "Wave 2", sub: "A brute walks with them.", life: 2 };
     case 3:
@@ -1197,6 +1124,36 @@ function waveCopy(wave: number): Announce {
   }
 }
 
-function wrapUnit(v: number): number {
-  return ((v % 1) + 1) % 1;
+function hitsSegment(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  cx: number,
+  cy: number,
+  cz: number,
+  r: number,
+): boolean {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dz = z1 - z0;
+  const fx = x0 - cx;
+  const fy = y0 - cy;
+  const fz = z0 - cz;
+  const a = dx * dx + dy * dy + dz * dz;
+  let t = 0;
+  if (a > 1e-8) t = clamp(-(fx * dx + fy * dy + fz * dz) / a, 0, 1);
+  const qx = fx + dx * t;
+  const qy = fy + dy * t;
+  const qz = fz + dz * t;
+  return qx * qx + qy * qy + qz * qz <= r * r;
+}
+
+function randomDir(): { x: number; y: number; z: number } {
+  const z = Math.random() * 2 - 1;
+  const a = Math.random() * Math.PI * 2;
+  const ring = Math.sqrt(Math.max(0, 1 - z * z));
+  return { x: Math.cos(a) * ring, y: z, z: Math.sin(a) * ring };
 }

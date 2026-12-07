@@ -18,24 +18,44 @@
     />
   </head>
   <body>
-    <canvas id="game" width="1280" height="720" aria-label="Iceman, a flight game in the night sky"></canvas>
+    <canvas id="game" width="1280" height="720" aria-label="Iceman, a first-person flight through the night sky"></canvas>
+    <div id="vignette"></div>
+    <div id="hurt"></div>
+    <div id="flash"></div>
+    <div id="crosshair"><i></i></div>
+    <div id="hud" hidden>
+      <div id="hearts" aria-label="Hearts"></div>
+      <div id="readout">
+        <p id="scoreline"></p>
+        <p id="waveline"></p>
+      </div>
+      <div id="banner" hidden>
+        <strong id="banner-title"></strong>
+        <span id="banner-sub"></span>
+      </div>
+      <p id="hint">Move the mouse to look. W A S D flies the way you face. Hold click to throw snow.</p>
+      <div id="crystal" aria-hidden="true"><i id="crystal-fill"></i></div>
+      <p id="crystal-label">Frost</p>
+    </div>
+    <div id="stick" hidden><i></i></div>
     <button id="mute" type="button" aria-pressed="false">Sound on</button>
     <div id="overlay">
       <section class="card">
         <p class="kicker" id="kicker">Night hunt</p>
         <h1 id="heading">Iceman</h1>
         <p class="lead" id="lead">
-          Fly the open sky and break the black host. Snow from your staff is the only thing they fear.
+          You fly from inside the hood. The night is ahead of you. Break the black host with snow from the staff in your hands.
         </p>
         <div class="actions">
           <button id="primary" class="primary" type="button">Take the sky</button>
           <button id="secondary" class="ghost" type="button" hidden>Title</button>
         </div>
         <ul class="help" id="help">
-          <li><b>Fly</b><span>W A S D or the arrow keys. On a touch screen, drag the left half.</span></li>
-          <li><b>Snow</b><span>Aim with the mouse. Hold click or Space. Snow leaves the tip of the staff.</span></li>
+          <li><b>Look</b><span>Move the mouse. Click the sky to capture the view. On a phone, drag the right half.</span></li>
+          <li><b>Fly</b><span>W A S D. You go where you look, up into the moon or down through the cloud.</span></li>
+          <li><b>Snow</b><span>Hold click or Space. Snow leaves the crystal at the end of the staff.</span></li>
           <li><b>Dash</b><span>Shift slips through a demon. Double-tap the left side on touch.</span></li>
-          <li><b>Nova</b><span>Fill the crystal, then press F or right-click. It freezes the host.</span></li>
+          <li><b>Nova</b><span>Fill the crystal, then press F or right-click. The ring freezes the host.</span></li>
         </ul>
         <p class="stats" id="stats"></p>
       </section>

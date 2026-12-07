@@ -26,6 +26,8 @@ export class Input {
   aimDown = false;
   aimTouch: { x: number; y: number } | null = null;
   touchUsed = false;
+  lookX = 0;
+  lookY = 0;
 
   private queueDash = false;
   private queueNova = false;
@@ -68,6 +70,17 @@ export class Input {
 
   requestNova(): void {
     this.queueNova = true;
+  }
+
+  get locked(): boolean {
+    return document.pointerLockElement === this.canvas;
+  }
+
+  consumeLook(): { x: number; y: number } {
+    const v = { x: this.lookX, y: this.lookY };
+    this.lookX = 0;
+    this.lookY = 0;
+    return v;
   }
 
   stickVector(): { x: number; y: number } | null {
@@ -143,10 +156,16 @@ export class Input {
       this.stickNow = p;
       return;
     }
-    if (e.pointerId === this.aimId) {
+    if (e.pointerId === this.aimId && this.aimTouch) {
+      this.lookX += p.x - this.aimTouch.x;
+      this.lookY += p.y - this.aimTouch.y;
       this.aimTouch = p;
       this.aimDown = true;
       return;
+    }
+    if (document.pointerLockElement === this.canvas) {
+      this.lookX += e.movementX;
+      this.lookY += e.movementY;
     }
     if (e.pointerType === "mouse") {
       this.mouseX = p.x;

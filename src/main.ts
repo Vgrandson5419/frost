@@ -2,7 +2,6 @@ import "./style.css";
 import { AudioBus } from "./game/audio.ts";
 import { SkyHunt } from "./game/game.ts";
 import { Input } from "./game/input.ts";
-import { clamp } from "./game/logic.ts";
 import type { Metrics, Mode } from "./game/types.ts";
 
 function must<T extends Element>(selector: string): T {
@@ -24,18 +23,38 @@ const mute = must<HTMLButtonElement>("#mute");
 const dashBtn = must<HTMLButtonElement>("#dash");
 const novaBtn = must<HTMLButtonElement>("#nova");
 const live = must<HTMLDivElement>("#live");
-
-const ctx = canvas.getContext("2d", { alpha: false });
-if (!ctx) {
-  lead.textContent = "This browser can't open the sky.";
-  throw new Error("Canvas unsupported");
-}
-const surface = ctx;
+const hud = must<HTMLDivElement>("#hud");
+const hearts = must<HTMLDivElement>("#hearts");
+const scoreline = must<HTMLParagraphElement>("#scoreline");
+const waveline = must<HTMLParagraphElement>("#waveline");
+const crystal = must<HTMLDivElement>("#crystal");
+const crystalFill = must<HTMLElement>("#crystal-fill");
+const crystalLabel = must<HTMLParagraphElement>("#crystal-label");
+const banner = must<HTMLDivElement>("#banner");
+const bannerTitle = must<HTMLElement>("#banner-title");
+const bannerSub = must<HTMLElement>("#banner-sub");
+const hint = must<HTMLParagraphElement>("#hint");
+const hurt = must<HTMLDivElement>("#hurt");
+const flash = must<HTMLDivElement>("#flash");
+const stick = must<HTMLDivElement>("#stick");
+const stickKnob = must<HTMLElement>("#stick i");
 
 const audio = new AudioBus();
-const game = new SkyHunt(audio);
+let game: SkyHunt;
+try {
+  game = new SkyHunt(canvas, audio);
+} catch {
+  lead.textContent = "This browser can't open the sky.";
+  throw new Error("WebGL unsupported");
+}
+
 const input = new Input(canvas, () => game.mode === "play" || game.mode === "break");
 const coarse = window.matchMedia("(pointer: coarse)").matches;
+
+for (let i = 0; i < 5; i++) {
+  const bit = document.createElement("i");
+  hearts.appendChild(bit);
+}
 
 let lastSpoken = "";
 
@@ -43,8 +62,7 @@ function metrics(): Metrics {
   const cssW = window.innerWidth;
   const cssH = window.innerHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const scale = clamp(Math.min(cssW / 1180, cssH / 760), 0.78, 1.4);
-  return { cssW, cssH, dpr, scale, viewW: cssW / scale, viewH: cssH / scale };
+  return { cssW, cssH, dpr };
 }
 
 function formatScore(n: number): string {
@@ -52,10 +70,17 @@ function formatScore(n: number): string {
 }
 
 function bestLine(): string {
-  if (game.bestScore <= 0 && game.bestWave <= 0) return "Five waves. One night. Clear every demon.";
+  if (game.bestScore <= 0 && game.bestWave <= 0) return "Five waves. One night. You see it through his eyes.";
   const night = game.bestNight > 0 ? game.bestNight : 1;
   const wave = game.bestWave > 0 ? game.bestWave : 1;
   return `Best score ${formatScore(game.bestScore)} · night ${night}, wave ${wave}`;
+}
+
+function lockLook(): void {
+  if (coarse || input.touchUsed) return;
+  if (document.pointerLockElement === canvas) return;
+  const lock = canvas.requestPointerLock();
+  void Promise.resolve(lock).catch(() => {});
 }
 
 function showCard(mode: Mode): void {
@@ -64,11 +89,15 @@ function showCard(mode: Mode): void {
   overlay.classList.toggle("center", mode !== "title");
   help.hidden = mode !== "title";
   secondary.hidden = mode === "title";
+  const hunting = mode === "play" || mode === "break";
+  document.body.classList.toggle("playing", hunting);
+  hud.hidden = !hunting;
 
   if (mode === "title") {
-    kicker.textContent = "Night hunt";
+    kicker.textContent = "Through his eyes";
     heading.textContent = "Iceman";
-    lead.textContent = "Fly the open sky and break the black host. Snow from your staff is the only thing they fear.";
+    lead.textContent =
+      "You fly from inside the hood. The night is ahead of you. Break the black host with snow from the staff in your hands.";
     primary.textContent = "Take the sky";
     stats.textContent = bestLine();
   } else if (mode === "pause") {
@@ -100,11 +129,50 @@ function showCard(mode: Mode): void {
     lastSpoken = say;
   }
 
+  if (hunting && game.announce) {
+    banner.hidden = false;
+    bannerTitle.textContent = game.announce.title;
+    bannerSub.textContent = game.announce.sub;
+  } else {
+    banner.hidden = true;
+  }
+
+  hint.hidden = !(hunting && game.lesson > 0 && game.wave === 1 && game.night === 1);
+  hint.textContent =
+    coarse || input.touchUsed
+      ? "Drag the right side to look and throw snow. Drag the left side to fly."
+      : "Move the mouse to look. W A S D flies the way you face. Hold click to throw snow.";
+  const bits = hearts.children;
+  for (let i = 0; i < bits.length; i++) {
+    bits[i]?.classList.toggle("on", i < game.hp);
+  }
+  const combo = game.combo > 1 ? `  ×${game.combo}` : "";
+  scoreline.textContent = `Score ${formatScore(game.score)}${combo}`;
+  waveline.textContent = `Night ${game.night} · Wave ${game.wave} · Host ${game.host}`;
+  crystalFill.style.width = `${Math.round(game.frost * 100)}%`;
+  crystal.classList.toggle("ready", game.frost >= 1);
+  crystalLabel.textContent = game.frost >= 1 ? "Nova ready" : "Frost";
+
+  hurt.style.opacity = String(Math.min(1, game.hurt * 1.6));
+  flash.style.opacity = String(Math.min(0.7, game.flash * 2.2));
+
   document.body.classList.toggle("touch", coarse || input.touchUsed);
-  const hunting = mode === "play" || mode === "break";
   dashBtn.classList.toggle("ready", hunting && game.dashCd <= 0);
   novaBtn.disabled = !(hunting && game.frost >= 1);
   novaBtn.classList.toggle("ready", !novaBtn.disabled);
+
+  const stickCss = hunting ? input.stickCss() : null;
+  if (stickCss) {
+    stick.hidden = false;
+    stick.style.left = `${stickCss.x}px`;
+    stick.style.top = `${stickCss.y}px`;
+    stickKnob.style.left = `${58 + stickCss.dx}px`;
+    stickKnob.style.top = `${58 + stickCss.dy}px`;
+  } else {
+    stick.hidden = true;
+  }
+
+  if (!hunting && document.pointerLockElement === canvas) document.exitPointerLock();
 }
 
 primary.addEventListener("click", () => {
@@ -114,6 +182,7 @@ primary.addEventListener("click", () => {
   else if (game.mode === "pause") game.resume();
   else if (game.mode === "over") game.start(game.night);
   else if (game.mode === "victory") game.start(game.night + 1);
+  if (game.mode === "play" || game.mode === "break") lockLook();
 });
 
 secondary.addEventListener("click", () => {
@@ -140,6 +209,10 @@ novaBtn.addEventListener("pointerdown", (event) => {
   if ((game.mode === "play" || game.mode === "break") && game.frost >= 1) input.requestNova();
 });
 
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "mouse" && (game.mode === "play" || game.mode === "break")) lockLook();
+});
+
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   if (event.code === "Escape") {
@@ -150,25 +223,21 @@ window.addEventListener("keydown", (event) => {
     if (game.mode === "title") {
       audio.unlock();
       game.start(1);
+      lockLook();
     } else if (game.mode === "over") game.start(game.night);
   }
 });
 
-window.addEventListener("pointerdown", () => audio.unlock(), { once: false });
+window.addEventListener("pointerdown", () => audio.unlock());
 
 let last = performance.now();
 function frame(now: number): void {
   const dt = (now - last) / 1000;
   last = now;
   const m = metrics();
-  const pw = Math.max(1, Math.floor(m.cssW * m.dpr));
-  const ph = Math.max(1, Math.floor(m.cssH * m.dpr));
-  if (canvas.width !== pw || canvas.height !== ph) {
-    canvas.width = pw;
-    canvas.height = ph;
-  }
+  game.resize(m.cssW, m.cssH, m.dpr);
   if (!document.hidden) game.update(dt, input, m);
-  game.render(surface, m);
+  game.render();
   showCard(game.mode);
   requestAnimationFrame(frame);
 }

@@ -32,7 +32,11 @@ canvas {
   width: 100%;
   height: 100%;
   touch-action: none;
-  cursor: crosshair;
+  cursor: default;
+}
+
+body.playing canvas {
+  cursor: none;
 }
 
 #overlay {
@@ -214,6 +218,209 @@ body.touch #dock {
 .padbtn:disabled {
   opacity: 0.4;
   box-shadow: none;
+}
+
+#vignette,
+#hurt,
+#flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+#vignette {
+  background: radial-gradient(circle at center, transparent 48%, rgba(2, 4, 12, 0.55) 100%);
+}
+
+#hurt {
+  opacity: 0;
+  background: radial-gradient(circle at center, transparent 42%, rgba(120, 20, 36, 0.72) 100%);
+}
+
+#flash {
+  opacity: 0;
+  background: radial-gradient(circle at center, rgba(220, 246, 255, 0.45), transparent 62%);
+}
+
+#crosshair {
+  display: none;
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 2px solid rgba(236, 248, 255, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 12px rgba(170, 220, 255, 0.65);
+  pointer-events: none;
+}
+
+#crosshair i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+body.playing #crosshair {
+  display: block;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+#hearts {
+  position: absolute;
+  top: max(52px, calc(env(safe-area-inset-top) + 46px));
+  left: max(16px, env(safe-area-inset-left));
+  display: flex;
+  gap: 7px;
+}
+
+#hearts i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(198, 230, 255, 0.7);
+  background: transparent;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+#hearts i.on {
+  background: #e7f6ff;
+  box-shadow: 0 0 10px rgba(190, 230, 255, 0.85);
+}
+
+#readout {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  text-align: right;
+}
+
+#scoreline,
+#waveline,
+#crystal-label,
+#hint,
+#banner {
+  margin: 0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+}
+
+#scoreline {
+  font-weight: 700;
+  font-size: 18px;
+}
+
+#waveline,
+#crystal-label {
+  color: #c5ddf0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+#banner {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  width: min(520px, 90vw);
+}
+
+#banner strong {
+  display: block;
+  font-family: Cinzel, Palatino, Georgia, serif;
+  font-size: clamp(28px, 4vw, 42px);
+  letter-spacing: 0.08em;
+}
+
+#banner span {
+  color: #d5e9f8;
+}
+
+#hint {
+  position: absolute;
+  top: calc(16% + 78px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 88vw);
+  text-align: center;
+  color: #e7f4ff;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+#crystal {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 22px));
+  width: 180px;
+  height: 10px;
+  margin-left: -90px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 230, 255, 0.45);
+  background: rgba(8, 16, 28, 0.5);
+  overflow: hidden;
+}
+
+#crystal i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #6eb6e4, #ffffff);
+}
+
+#crystal.ready {
+  box-shadow: 0 0 16px rgba(180, 230, 255, 0.85);
+}
+
+#crystal-label {
+  position: absolute;
+  left: 50%;
+  bottom: max(44px, calc(env(safe-area-inset-bottom) + 38px));
+  transform: translateX(-50%);
+}
+
+#stick {
+  position: fixed;
+  z-index: 3;
+  width: 116px;
+  height: 116px;
+  margin: -58px 0 0 -58px;
+  border-radius: 50%;
+  border: 1px solid rgba(190, 230, 255, 0.35);
+  background: rgba(8, 16, 28, 0.28);
+  pointer-events: none;
+}
+
+#stick i {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: rgba(215, 241, 255, 0.88);
+}
+
+body.touch #crystal,
+body.touch #crystal-label {
+  bottom: max(108px, calc(env(safe-area-inset-bottom) + 100px));
+}
+
+body.touch #crystal-label {
+  bottom: max(124px, calc(env(safe-area-inset-bottom) + 116px));
 }
 
 .sr {

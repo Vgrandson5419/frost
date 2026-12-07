@@ -2,15 +2,17 @@ export type Mode = "title" | "play" | "break" | "pause" | "over" | "victory";
 
 export type DemonKind = "imp" | "brute" | "wraith" | "boss";
 
-export type DemonMode = "seek" | "tele" | "lunge" | "dash";
+export type DemonMode = "seek" | "dash";
 
 export interface Demon {
   id: number;
   kind: DemonKind;
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   hp: number;
   maxHp: number;
   r: number;
@@ -18,13 +20,8 @@ export interface Demon {
   frost: number;
   t: number;
   phase: number;
-  spin: number;
-  facing: number;
   mode: DemonMode;
   attackT: number;
-  telegraph: number;
-  lockX: number;
-  lockY: number;
   step: number;
   dead: boolean;
 }
@@ -32,42 +29,45 @@ export interface Demon {
 export interface Snowball {
   x: number;
   y: number;
+  z: number;
   px: number;
   py: number;
+  pz: number;
   vx: number;
   vy: number;
+  vz: number;
   r: number;
   life: number;
-  spin: number;
-  haste: boolean;
 }
 
 export interface Mote {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
-  life: number;
+  vz: number;
   r: number;
+  life: number;
 }
 
-export interface Particle {
+export interface Spark {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   life: number;
   max: number;
-  size: number;
-  color: string;
-  rot: number;
-  spin: number;
-  kind: "spark" | "shard" | "smoke" | "puff";
+  color: number;
 }
 
 export interface Floater {
+  id: number;
   x: number;
   y: number;
+  z: number;
   text: string;
   life: number;
   max: number;
@@ -75,37 +75,36 @@ export interface Floater {
 }
 
 export interface Pickup {
+  id: number;
   kind: "heart" | "haste";
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   life: number;
 }
 
 export interface Nova {
   x: number;
   y: number;
+  z: number;
   r: number;
-  hit: Set<number>;
-}
-
-export interface Ghost {
-  x: number;
-  y: number;
-  aim: number;
-  face: number;
+  max: number;
   life: number;
+  hit: Set<number>;
 }
 
 export interface Player {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
-  aim: number;
-  face: number;
-  lean: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
   hp: number;
   maxHp: number;
   invuln: number;
@@ -115,9 +114,7 @@ export interface Player {
   dashT: number;
   dashCd: number;
   haste: number;
-  flash: number;
   downed: boolean;
-  ghosts: Ghost[];
 }
 
 export interface Announce {
@@ -126,47 +123,8 @@ export interface Announce {
   life: number;
 }
 
-export interface Flake {
-  u: number;
-  v: number;
-  z: number;
-  sp: number;
-  drift: number;
-}
-
 export interface Metrics {
   cssW: number;
   cssH: number;
   dpr: number;
-  scale: number;
-  viewW: number;
-  viewH: number;
-}
-
-export interface StickVisual {
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-}
-
-export interface HudModel {
-  cssW: number;
-  cssH: number;
-  hp: number;
-  maxHp: number;
-  score: number;
-  combo: number;
-  night: number;
-  wave: number;
-  host: number;
-  frost: number;
-  haste: number;
-  dashCd: number;
-  announce: Announce | null;
-  tutorial: number;
-  hurt: number;
-  mode: Mode;
-  stick: StickVisual | null;
-  touch: boolean;
 }
