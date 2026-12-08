@@ -44,6 +44,14 @@ const stickKnob = must<HTMLElement>("#stick i");
 const roster = must<HTMLDivElement>("#roster");
 const controls = must<HTMLParagraphElement>("#controls");
 const picks = [...roster.querySelectorAll<HTMLButtonElement>(".pick")];
+const story = must<HTMLDivElement>("#story");
+const skipStory = must<HTMLButtonElement>("#skip-story");
+const gear = must<HTMLButtonElement>("#gear");
+const flight = must<HTMLParagraphElement>("#flight");
+const alt = must<HTMLParagraphElement>("#alt");
+const cameraPick = must<HTMLDivElement>("#camera-pick");
+const cameraBtns = [...cameraPick.querySelectorAll<HTMLButtonElement>("button")];
+let storyOpen = true;
 
 const audio = new AudioBus();
 let game: SkyHunt;
@@ -53,6 +61,7 @@ try {
   lead.textContent = "This browser can't open the sky.";
   throw new Error("WebGL unsupported");
 }
+game.setStory(true);
 
 const input = new Input(canvas, () => game.mode === "play" || game.mode === "break");
 const coarse = window.matchMedia("(pointer: coarse)").matches;
@@ -92,7 +101,9 @@ function lockLook(): void {
 function showCard(mode: Mode): void {
   const open = mode === "title" || mode === "pause" || mode === "over" || mode === "victory";
   const choosing = mode === "title";
-  overlay.hidden = !open;
+  placeActions(choosing && open);
+  overlay.hidden = !open || (storyOpen && choosing);
+  story.hidden = !storyOpen;
   overlay.classList.toggle("center", !choosing);
   overlay.classList.toggle("choosing", choosing);
   controls.hidden = !choosing;
@@ -108,7 +119,7 @@ function showCard(mode: Mode): void {
     kicker.textContent = "Choose a hunter";
     heading.textContent = "Iceman";
     lead.textContent = hero.blurb;
-    primary.textContent = `Fly as ${hero.name}`;
+    primary.textContent = "Play";
     stats.textContent = bestLine();
     for (const btn of picks) {
       const on = btn.dataset.hero === hero.id;
@@ -118,7 +129,7 @@ function showCard(mode: Mode): void {
   } else if (mode === "pause") {
     kicker.textContent = "Stopped";
     heading.textContent = "Stopped";
-    lead.textContent = "The hunt is stopped. Resume when you are ready.";
+    lead.textContent = "The hunt is stopped. Switch the camera, then resume.";
     primary.textContent = "Resume";
     secondary.textContent = "Leave the sky";
     stats.textContent = `Score ${formatScore(game.score)} · level ${game.night}, round ${game.wave}`;
@@ -152,11 +163,24 @@ function showCard(mode: Mode): void {
     banner.hidden = true;
   }
 
-  hint.hidden = !(hunting && game.lesson > 0 && game.wave === 1 && game.night === 1);
+  hint.hidden = !hunting;
   hint.textContent =
     coarse || input.touchUsed
-      ? "Drag the right side to look and throw. Drag the left side to fly. Superpower wakes after ten demons."
-      : "Mouse looks. WASD flies. Hold click to throw. Esc stops the hunt. Superpower wakes after ten demons.";
+      ? "Right side looks and throws. Left side moves. H flies. Super wakes after ten demons."
+      : "Mouse looks. WASD moves. H flies. Click throws. Esc opens settings.";
+  cameraPick.hidden = mode !== "pause";
+  for (const btn of cameraBtns) {
+    const on = btn.dataset.camera === game.cameraMode;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  gear.hidden = !hunting;
+  flight.hidden = !(hunting && game.locomotion === "fly");
+  alt.hidden = !hunting;
+  alt.textContent =
+    game.locomotion === "fly"
+      ? `Alt ${Math.round(game.altitude)} · ${Math.round(game.pace)}`
+      : `Ground · ${Math.round(game.altitude)}m · ${Math.round(game.pace)}`;
   const bits = hearts.children;
   for (let i = 0; i < bits.length; i++) {
     bits[i]?.classList.toggle("on", i < game.hp);
@@ -196,14 +220,59 @@ function showCard(mode: Mode): void {
 for (const btn of picks) {
   btn.addEventListener("click", () => {
     const id = btn.dataset.hero;
-    if (isHeroId(id)) game.setHero(id);
+    if (!isHeroId(id)) return;
+    audio.click();
+    game.setHero(id);
   });
+}
+
+skipStory.addEventListener("click", () => {
+  audio.unlock();
+  closeStory();
+});
+
+gear.addEventListener("click", () => {
+  audio.unlock();
+  audio.click();
+  gear.blur();
+  if (game.mode === "play" || game.mode === "break") game.pause();
+});
+
+for (const btn of cameraBtns) {
+  btn.addEventListener("click", () => {
+    const mode = btn.dataset.camera;
+    if (mode !== "first" && mode !== "third") return;
+    audio.click();
+    game.setCamera(mode);
+  });
+}
+
+function closeStory(): void {
+  if (!storyOpen) return;
+  storyOpen = false;
+  story.hidden = true;
+  game.setStory(false);
+  audio.click();
+}
+
+const card = primary.closest(".card");
+const actions = primary.parentElement;
+function placeActions(dock: boolean): void {
+  if (!actions || !card) return;
+  if (dock) {
+    if (actions.parentElement !== overlay) overlay.append(actions);
+  } else if (actions.parentElement !== card) {
+    cameraPick.before(actions);
+  }
 }
 
 primary.addEventListener("click", () => {
   audio.unlock();
   primary.blur();
-  if (game.mode === "title") game.start(1);
+  if (game.mode === "title") {
+    audio.click();
+    game.start(1);
+  }
   else if (game.mode === "pause") game.resume();
   else if (game.mode === "over") game.start(game.night);
   else if (game.mode === "victory") game.start(game.night + 1);
@@ -275,6 +344,12 @@ window.addEventListener("keydown", (event) => {
     }
   }
   if (event.code === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+    if (storyOpen) {
+      event.preventDefault();
+      audio.unlock();
+      closeStory();
+      return;
+    }
     if (game.mode === "title") {
       audio.unlock();
       game.start(1);

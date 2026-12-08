@@ -5,22 +5,27 @@ import type { Input } from "./input.ts";
 import {
   BOSS_WAVE,
   DASH_COOLDOWN,
+  EYE,
   SUPER_KILLS,
   clamp,
   damp,
   demonHp,
   demonScore,
   dropFor,
+  flatWish,
   nightSpeed,
   planWave,
   readInt,
+  stepLocomotion,
   wrapAngle,
 } from "./logic.ts";
 import type {
   Announce,
+  CameraMode,
   Demon,
   DemonKind,
   Floater,
+  Locomotion,
   Metrics,
   Mode,
   Mote,
@@ -35,6 +40,7 @@ import { SkyView } from "./view.ts";
 const SCORE_KEY = "iceman-best-score";
 const NIGHT_KEY = "iceman-best-night";
 const WAVE_KEY = "iceman-best-wave";
+const CAMERA_KEY = "iceman-camera";
 
 const ARENA = 72;
 const ACCEL = 52;
@@ -44,6 +50,8 @@ const DASH_SPEED = 46;
 export class SkyHunt {
   mode: Mode = "title";
   hero: HeroId = loadHero();
+  cameraMode: CameraMode = loadCamera();
+  private story = false;
   score = 0;
   night = 1;
   wave = 1;
@@ -137,6 +145,31 @@ export class SkyHunt {
     return this.tutorial;
   }
 
+  get locomotion(): Locomotion {
+    return this.player.locomotion;
+  }
+
+  get altitude(): number {
+    return Math.max(0, this.player.y - EYE);
+  }
+
+  get pace(): number {
+    return this.speed;
+  }
+
+  setStory(open: boolean): void {
+    this.story = open;
+  }
+
+  setCamera(mode: CameraMode): void {
+    this.cameraMode = mode;
+    try {
+      localStorage.setItem(CAMERA_KEY, mode);
+    } catch {
+      /* storage can be blocked */
+    }
+  }
+
   setHero(id: HeroId): void {
     this.hero = id;
     saveHero(id);
@@ -160,6 +193,8 @@ export class SkyHunt {
     this.comboT = 0;
     this.mode = "play";
     this.player = makePlayer();
+    this.view.prepareArena(this.night);
+    this.player.y = this.view.groundY(this.player.x, this.player.z) + EYE;
     this.player.invuln = 2.2;
     this.demons = [];
     this.balls = [];
@@ -224,6 +259,7 @@ export class SkyHunt {
     if (this.mode === "title" || this.mode === "pause" || this.mode === "over" || this.mode === "victory") {
       input.consumeDash();
       input.consumeNova();
+      input.consumeFlight();
       input.consumeLook();
       if (this.mode !== "pause") {
         this.stepSparks(dt);
@@ -245,18 +281,21 @@ export class SkyHunt {
 
     const wish = this.readWish(input);
     this.applyLook(input, m, dt);
+    if (input.consumeFlight()) {
+      const next = stepLocomotion(p.locomotion, true, false);
+      p.locomotion = next;
+      p.takeoff = next === "fly" ? 0.45 : 0;
+      if (next === "fly") p.vy = Math.max(p.vy, 5);
+      this.audio.lift();
+    }
+    this.view.setPlayView(this.cameraMode, p.locomotion);
     this.view.place(p.x, p.y, p.z, p.yaw, p.pitch, this.roll, this.fov(), this.t, this.speed, this.recoil);
-    const fx = this.view.forward.x;
-    const fy = this.view.forward.y;
-    const fz = this.view.forward.z;
-    const rx = this.view.right.x;
-    const ry = this.view.right.y;
-    const rz = this.view.right.z;
 
-    if (input.consumeDash()) this.tryDash(wish.forward, wish.strafe, fx, fy, fz, rx, ry, rz);
+    if (input.consumeDash()) this.tryDash(wish.forward, wish.strafe);
     if (input.consumeNova()) this.tryNova();
-    this.integrate(dt, wish.forward, wish.strafe, fx, fy, fz, rx, ry, rz);
+    this.integrate(dt, wish.forward, wish.strafe, wish.climb);
     this.keepInside();
+    this.view.setPlayView(this.cameraMode, p.locomotion);
     this.view.place(p.x, p.y, p.z, p.yaw, p.pitch, this.roll, this.fov(), this.t, this.speed, this.recoil);
     if (wish.fire) this.shoot();
 
@@ -299,11 +338,16 @@ export class SkyHunt {
       novaR: this.novaR,
       hero: this.hero,
       level: this.night,
+      camera: this.cameraMode,
+      locomotion: this.player.locomotion,
+      story: this.story,
     });
   }
 
   private fov(): number {
-    return (this.player.dashT > 0 ? 86 : 75) + Math.min(this.speed, 16) * 0.18;
+    const flying = this.player.locomotion === "fly";
+    const base = this.player.dashT > 0 ? 88 : flying ? 84 : 72;
+    return base + Math.min(this.speed, 16) * 0.18;
   }
 
   private applyLook(input: Input, m: Metrics, dt: number): void {
@@ -325,7 +369,7 @@ export class SkyHunt {
     p.pitch = clamp(p.pitch, -1.05, 1.05);
   }
 
-  private readWish(input: Input): { forward: number; strafe: number; fire: boolean } {
+  private readWish(input: Input): { forward: number; strafe: number; fire: boolean; climb: number } {
     let forward = 0;
     let strafe = 0;
     if (input.keys.has("KeyA") || input.keys.has("ArrowLeft")) strafe -= 1;
@@ -342,27 +386,25 @@ export class SkyHunt {
       forward /= len;
       strafe /= len;
     }
+    let climb = 0;
+    if (this.player.locomotion === "fly") {
+      if (input.keys.has("Space")) climb += 1;
+      if (input.keys.has("ShiftLeft") || input.keys.has("ShiftRight")) climb -= 1;
+    }
     return {
       forward,
       strafe,
-      fire: input.keys.has("Space") || input.mouseDown || input.aimDown,
+      fire: input.mouseDown || input.aimDown,
+      climb,
     };
   }
 
-  private integrate(
-    dt: number,
-    forwardIn: number,
-    strafe: number,
-    fx: number,
-    fy: number,
-    fz: number,
-    rx: number,
-    ry: number,
-    rz: number,
-  ): void {
+  private integrate(dt: number, forwardIn: number, strafe: number, climb: number): void {
     const p = this.player;
     this.roll = damp(this.roll, clamp(-strafe * 0.24, -0.28, 0.28), 6, dt);
     if (p.downed) return;
+    p.takeoff = Math.max(0, p.takeoff - dt);
+    const flat = flatWish(p.yaw, forwardIn, strafe);
     if (p.dashT > 0) {
       p.dashT -= dt;
       p.x += p.vx * dt;
@@ -370,11 +412,32 @@ export class SkyHunt {
       p.z += p.vz * dt;
       this.speed = Math.hypot(p.vx, p.vy, p.vz);
       if (Math.random() < dt * 40) this.burst(p.x, p.y, p.z, 2, HEROES[this.hero].trail, 3);
+      this.meetGround(false);
       return;
     }
-    p.vx += (fx * forwardIn + rx * strafe) * ACCEL * dt;
-    p.vy += (fy * forwardIn + ry * strafe) * ACCEL * dt;
-    p.vz += (fz * forwardIn + rz * strafe) * ACCEL * dt;
+    if (p.locomotion === "ground") {
+      p.vx += flat.x * 64 * dt;
+      p.vz += flat.z * 64 * dt;
+      p.vy -= 32 * dt;
+      const drag = Math.exp(-8 * dt);
+      p.vx *= drag;
+      p.vz *= drag;
+      const sp = Math.hypot(p.vx, p.vz);
+      const cap = 11;
+      if (sp > cap) {
+        p.vx *= cap / sp;
+        p.vz *= cap / sp;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      this.speed = Math.min(sp, cap);
+      this.meetGround(true);
+      return;
+    }
+    p.vx += flat.x * ACCEL * dt;
+    p.vz += flat.z * ACCEL * dt;
+    p.vy += climb * 38 * dt;
     const drag = Math.exp(-2.3 * dt);
     p.vx *= drag;
     p.vy *= drag;
@@ -390,32 +453,42 @@ export class SkyHunt {
     p.y += p.vy * dt;
     p.z += p.vz * dt;
     this.speed = Math.min(sp, MAX_SPEED);
+    this.meetGround(false);
   }
 
-  private tryDash(
-    forwardIn: number,
-    strafe: number,
-    fx: number,
-    fy: number,
-    fz: number,
-    rx: number,
-    ry: number,
-    rz: number,
-  ): void {
+  private meetGround(stick: boolean): void {
+    const p = this.player;
+    const ground = this.view.groundY(p.x, p.z);
+    const feet = p.y - EYE;
+    const landed = p.takeoff <= 0 && feet <= ground + 0.28 && p.vy <= 1.2;
+    if (stick || landed) {
+      if (feet <= ground + 0.08 || stick) {
+        p.y = ground + EYE;
+        if (p.vy < 0) p.vy = 0;
+      }
+      p.locomotion = stepLocomotion(p.locomotion, false, landed && !stick ? true : stick && feet <= ground + 0.35);
+      if (p.locomotion === "ground") {
+        p.y = ground + EYE;
+        p.vy = 0;
+      }
+    }
+  }
+
+  private tryDash(forwardIn: number, strafe: number): void {
     const p = this.player;
     if (p.downed || p.dashCd > 0 || p.dashT > 0) return;
-    let dx = fx * forwardIn + rx * strafe;
-    let dy = fy * forwardIn + ry * strafe;
-    let dz = fz * forwardIn + rz * strafe;
-    let len = Math.hypot(dx, dy, dz);
+    let flat = flatWish(p.yaw, forwardIn, strafe);
+    let dx = flat.x;
+    let dz = flat.z;
+    let len = Math.hypot(dx, dz);
     if (len < 0.2) {
-      dx = fx;
-      dy = fy;
-      dz = fz;
+      flat = flatWish(p.yaw, 1, 0);
+      dx = flat.x;
+      dz = flat.z;
       len = 1;
     }
     p.vx = (dx / len) * DASH_SPEED;
-    p.vy = (dy / len) * DASH_SPEED;
+    p.vy = p.locomotion === "fly" ? p.vy : 0;
     p.vz = (dz / len) * DASH_SPEED;
     p.dashT = 0.24;
     p.dashCd = DASH_COOLDOWN;
@@ -480,15 +553,14 @@ export class SkyHunt {
       p.vx -= (p.x / flat) * k;
       p.vz -= (p.z / flat) * k;
     }
-    if (p.y < 8) p.vy += (8 - p.y) * 4;
-    if (p.y > 36) p.vy -= (p.y - 36) * 4;
+    if (p.locomotion === "fly" && p.y > 36) p.vy -= (p.y - 36) * 4;
     const cap = ARENA + 8;
     const again = Math.hypot(p.x, p.z);
     if (again > cap) {
       p.x *= cap / again;
       p.z *= cap / again;
     }
-    p.y = clamp(p.y, 6, 40);
+    p.y = clamp(p.y, p.locomotion === "fly" ? 1.5 : 0.4, p.locomotion === "fly" ? 40 : 8);
   }
 
   private stepBalls(dt: number): void {
@@ -1141,13 +1213,13 @@ export class SkyHunt {
 function makePlayer(): Player {
   return {
     x: 0,
-    y: 17,
-    z: 18,
+    y: EYE,
+    z: 8,
     vx: 0,
     vy: 0,
     vz: 0,
     yaw: 0,
-    pitch: -0.04,
+    pitch: -0.08,
     hp: 5,
     maxHp: 5,
     invuln: 0,
@@ -1158,7 +1230,19 @@ function makePlayer(): Player {
     dashCd: 0,
     haste: 0,
     downed: false,
+    locomotion: "ground",
+    takeoff: 0,
   };
+}
+
+function loadCamera(): CameraMode {
+  try {
+    const saved = localStorage.getItem(CAMERA_KEY);
+    if (saved === "third") return "third";
+  } catch {
+    /* storage can be blocked */
+  }
+  return "first";
 }
 
 function worldRadius(kind: DemonKind): number {

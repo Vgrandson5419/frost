@@ -23,8 +23,11 @@
     <div id="hurt"></div>
     <div id="flash"></div>
     <div id="crosshair" aria-hidden="true"><i></i><span id="hitmark"></span></div>
+    <button id="gear" type="button" hidden aria-label="Settings">Settings</button>
     <div id="hud" hidden>
       <p id="levelmark">Level 1</p>
+      <p id="flight" hidden>Flying</p>
+      <p id="alt">Ground</p>
       <div id="hearts" aria-label="Hearts"></div>
       <div id="readout">
         <p id="scoreline"></p>
@@ -34,7 +37,7 @@
         <strong id="banner-title"></strong>
         <span id="banner-sub"></span>
       </div>
-      <p id="hint">Move the mouse to look. W A S D flies the way you face. Hold click to throw snow.</p>
+      <p id="hint">Mouse looks. WASD moves. H flies. Click throws. Esc opens settings.</p>
       <div id="crystal" aria-hidden="true"><i id="crystal-fill"></i></div>
       <p id="crystal-label">Power 0/10</p>
     </div>
@@ -51,25 +54,52 @@
           <button id="primary" class="primary" type="button">Take the sky</button>
           <button id="secondary" class="ghost" type="button" hidden>Title</button>
         </div>
+        <div id="camera-pick" hidden>
+          <button class="ghost" type="button" data-camera="first">First person</button>
+          <button class="ghost" type="button" data-camera="third">Third person</button>
+        </div>
         <p class="controls" id="controls">
-          Click a hunter, or press 1 2 3. Mouse looks, click throws, WASD flies, Shift dashes, Esc stops the hunt. Five rounds, then a warden only a superpower can break. The superpower wakes after ten demons. On a phone, drag the left side to fly and the right side to aim.
+          Click a hunter, or press 1 2 3. Mouse looks. WASD walks. H flies. Ctrl dashes. Click throws. Esc opens settings.
         </p>
         <p class="stats" id="stats"></p>
       </section>
       <div id="roster" role="group" aria-label="Hunters" hidden>
         <button class="pick soren" type="button" data-hero="soren" aria-pressed="false">
-          <strong>Soren</strong>
+          <strong>Jake Frost</strong>
           <span>Frost wanderer</span>
         </button>
         <button class="pick calder" type="button" data-hero="calder" aria-pressed="false">
-          <strong>Calder</strong>
+          <strong>Sandy</strong>
           <span>Sand weaver</span>
         </button>
         <button class="pick vesper" type="button" data-hero="vesper" aria-pressed="false">
-          <strong>Vesper</strong>
+          <strong>Pitch Black</strong>
           <span>Night warden</span>
         </button>
       </div>
+    </div>
+    <div id="story">
+      <section class="card story-card">
+        <p class="kicker">Before the hunt</p>
+        <h1>Three who keep the night</h1>
+        <div class="lore">
+          <article>
+            <h2>Jake Frost</h2>
+            <p>Frost wanderer. Silver and glacier blue. A crooked staff packs the wind into snow.</p>
+          </article>
+          <article>
+            <h2>Sandy</h2>
+            <p>Sand weaver. Gold and ochre, and living dust.</p>
+          </article>
+          <article>
+            <h2>Pitch Black</h2>
+            <p>Night warden. Pale, a black coat, two steeds, and shards of night.</p>
+          </article>
+        </div>
+        <div class="actions">
+          <button id="skip-story" class="primary" type="button">Skip</button>
+        </div>
+      </section>
     </div>
     <div id="dock">
       <button id="dash" class="padbtn" type="button">Dash</button>

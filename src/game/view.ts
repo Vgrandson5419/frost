@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { buildNightArm, buildSandArm, type ViewArm } from "./arms.ts";
 import { buildAlpineSky } from "./alpine.ts";
 import { buildHunterCast, type HunterCast } from "./cast.ts";
@@ -8,7 +11,7 @@ import { buildArenas } from "./maps.ts";
 import { clamp } from "./logic.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing, paintDemon } from "./shadowwing.ts";
 import type { Shadowwing } from "./shadowwing.ts";
-import type { Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
+import type { CameraMode, Demon, DemonKind, Floater, Locomotion, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
 
 export interface DrawState {
   mode: Mode;
@@ -32,6 +35,9 @@ export interface DrawState {
   novaR: number;
   hero: HeroId;
   level: number;
+  camera: CameraMode;
+  locomotion: Locomotion;
+  story: boolean;
 }
 
 const heading = new THREE.Vector3();
@@ -93,6 +99,18 @@ export class SkyView {
   private width = 0;
   private height = 0;
   private ratio = 0;
+  private viewMode: CameraMode = "first";
+  private locomotion: Locomotion = "ground";
+  private camReady = false;
+  private readonly camGoal = new THREE.Vector3();
+  private readonly camPos = new THREE.Vector3();
+  private readonly camEye = new THREE.Vector3();
+  private readonly camDir = new THREE.Vector3();
+  private readonly footFrom = new THREE.Vector3();
+  private readonly down = new THREE.Vector3(0, -1, 0);
+  private readonly footRay = new THREE.Raycaster();
+  private readonly thruster: THREE.Mesh;
+  private readonly composer: EffectComposer;
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -104,6 +122,8 @@ export class SkyView {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.19;
     this.renderer.setClearColor(0x10182c, 1);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.camera = new THREE.PerspectiveCamera(76, 1, 0.05, 500);
     this.camera.rotation.order = "YXZ";
@@ -115,13 +135,34 @@ export class SkyView {
     this.scene.add(this.hemi);
     this.moon = new THREE.DirectionalLight(0xa6e7ff, 1.8);
     this.moon.position.set(-10, 23, -38);
+    this.moon.castShadow = true;
+    this.moon.shadow.mapSize.set(1024, 1024);
+    this.moon.shadow.camera.near = 1;
+    this.moon.shadow.camera.far = 80;
+    this.moon.shadow.camera.left = -42;
+    this.moon.shadow.camera.right = 42;
+    this.moon.shadow.camera.top = 42;
+    this.moon.shadow.camera.bottom = -42;
+    this.moon.shadow.bias = -0.0004;
     this.scene.add(this.moon);
+    this.scene.add(this.moon.target);
     this.fill = new THREE.DirectionalLight(0xffdfbd, 1.85);
     this.fill.position.set(-20, 12, 22);
     this.scene.add(this.fill);
 
     this.alpine = buildAlpineSky(this.scene);
     this.scene.add(this.arenas.root);
+    this.arenas.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.receiveShadow = true;
+      const group = mesh.parent?.name;
+      mesh.castShadow = group === "props" || mesh.parent?.parent?.name === "props";
+      const material = mesh.material;
+      if (material instanceof THREE.MeshStandardMaterial && material.metalness === 0) {
+        material.metalness = material.roughness < 0.55 ? 0.35 : 0.05;
+      }
+    });
     this.cast.root.position.set(0, 12.15, -6);
     this.scene.add(this.cast.root);
     this.buildTitleFoes();
@@ -210,6 +251,20 @@ export class SkyView {
       ), { frustumCulled: false }),
     );
 
+    this.thruster = new THREE.Mesh(
+      new THREE.ConeGeometry(0.28, 1.05, 8),
+      new THREE.MeshBasicMaterial({ color: 0x9ef6ff, transparent: true, opacity: 0.55, depthWrite: false }),
+    );
+    this.thruster.visible = false;
+    this.scene.add(this.thruster);
+    this.cast.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) mesh.castShadow = true;
+    });
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.16, 0.28, 0.9));
+
     this.place(0, 16, 8, 0, -0.06, 0, 76, 0, 0, 0);
   }
 
@@ -221,8 +276,30 @@ export class SkyView {
     if (ratio !== this.ratio) this.renderer.setPixelRatio(ratio);
     this.ratio = ratio;
     this.renderer.setSize(cssW, cssH, false);
+    this.composer.setSize(cssW, cssH);
     this.camera.aspect = cssW / Math.max(1, cssH);
     this.camera.updateProjectionMatrix();
+  }
+
+  setPlayView(camera: CameraMode, locomotion: Locomotion): void {
+    if (camera !== this.viewMode) this.camReady = false;
+    this.viewMode = camera;
+    this.locomotion = locomotion;
+  }
+
+  prepareArena(level: number): void {
+    this.applyWorld(level, false);
+  }
+
+  groundY(x: number, z: number): number {
+    const ground = this.arenas.ground();
+    if (!ground) return 0;
+    ground.updateWorldMatrix(true, true);
+    this.footFrom.set(x, 48, z);
+    this.footRay.set(this.footFrom, this.down);
+    this.footRay.far = 64;
+    const hit = this.footRay.intersectObject(ground, true)[0];
+    return hit?.point.y ?? 0;
   }
 
   place(
@@ -237,30 +314,62 @@ export class SkyView {
     speed: number,
     recoil: number,
   ): void {
-    const bob = Math.sin(time * 8.5) * Math.min(speed, 16) * 0.012;
-    this.camera.position.set(x, y + bob, z);
-    this.camera.rotation.set(pitch, yaw, roll);
-    if (Math.abs(this.camera.fov - fov) > 0.2) {
-      this.camera.fov = fov;
-      this.camera.updateProjectionMatrix();
+    const dt = this.posed ? clamp(time - this.lastTime, 0, 0.05) : 0;
+    if (dt === 0) this.camera.fov = fov;
+    else this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-7 * dt));
+    this.camera.updateProjectionMatrix();
+    if (this.viewMode === "third") {
+      this.camEye.set(x, y, z);
+      const lift = this.locomotion === "fly" ? 1.7 : 1.35;
+      this.camGoal.set(x + Math.sin(yaw) * 4.4, y + lift, z + Math.cos(yaw) * 4.4);
+      this.camDir.copy(this.camGoal).sub(this.camEye);
+      const dist = this.camDir.length() || 1;
+      this.camDir.multiplyScalar(1 / dist);
+      this.footRay.set(this.camEye, this.camDir);
+      this.footRay.far = dist;
+      const blocked = this.footRay.intersectObject(this.arenas.root, true)[0];
+      let aim = this.camGoal;
+      if (blocked && blocked.distance > 0.45 && blocked.distance < dist - 0.2) {
+        aim = this.camEye.clone().addScaledVector(this.camDir, blocked.distance - 0.3);
+      }
+      if (!this.camReady) {
+        this.camPos.copy(aim);
+        this.camReady = true;
+      } else {
+        this.camPos.lerp(aim, 1 - Math.exp(-8 * Math.max(dt, 0.016)));
+      }
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(x, y + 0.12, z);
+    } else {
+      const bob = Math.sin(time * 8.5) * Math.min(speed, 16) * 0.012;
+      this.camera.position.set(x, y + bob, z);
+      this.camera.rotation.set(pitch, yaw, roll);
+      this.camReady = false;
     }
     this.rig.position.set(recoil * 0.02, 0, recoil * 0.08);
     this.settleMotion(time, yaw, pitch, speed, recoil);
     this.camera.updateMatrixWorld(true);
     this.camera.getWorldDirection(this.forward);
     this.right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    this.arms[this.hero].muzzle.getWorldPosition(this.muzzle);
-    this.shotDirection.copy(this.camera.position).addScaledVector(this.forward, 24).sub(this.muzzle).normalize();
+    if (this.viewMode === "third") {
+      this.muzzle.set(x, y - 0.2, z).addScaledVector(this.forward, 1.15);
+      this.shotDirection.copy(this.forward);
+    } else {
+      this.arms[this.hero].muzzle.getWorldPosition(this.muzzle);
+      this.shotDirection.copy(this.camera.position).addScaledVector(this.forward, 24).sub(this.muzzle).normalize();
+    }
   }
 
   draw(state: DrawState): void {
     const title = state.mode === "title";
     this.useHero(state.hero);
+    this.setPlayView(state.camera, state.locomotion);
     this.applyWorld(state.level, title);
     if (!title) this.arenas.drift(state.x, state.z);
-    this.cast.root.visible = title;
-    this.rig.visible = !title;
+    this.cast.root.visible = title && !state.story;
+    this.rig.visible = !title && state.camera === "first";
     if (title) {
+      this.poseHunter(state, true);
       this.poseTitle(state.time, state.hero);
       this.cast.animate(state.time, state.hero, this.camera.aspect);
     } else {
@@ -279,7 +388,16 @@ export class SkyView {
       const mag = state.shake * state.shake * 0.16;
       this.camera.position.x += Math.sin(state.time * 78) * mag;
       this.camera.position.y += Math.cos(state.time * 63) * mag * 0.6;
+      this.poseHunter(state, false);
     }
+    this.thruster.visible = !title && state.locomotion === "fly";
+    if (this.thruster.visible) {
+      this.thruster.position.set(state.x, state.y - 1.35, state.z);
+      this.thruster.lookAt(state.x, state.y - 3, state.z);
+      this.thruster.scale.setScalar(0.8 + Math.sin(state.time * 18) * 0.18);
+    }
+    this.moon.target.position.set(state.x, 0, state.z);
+    this.moon.position.set(state.x - 16, 26, state.z + 10);
     this.alpine.time.value = state.time;
     this.alpine.dome.position.copy(this.camera.position);
 
@@ -301,7 +419,28 @@ export class SkyView {
     this.syncNova(title ? 0 : state.novaR, state.x, state.y, state.z);
     this.wrapFlakes(state.time);
     this.crystalLight.intensity = 1.8 + state.recoil * 3.5;
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
+  }
+
+  private poseHunter(state: DrawState, title: boolean): void {
+    const third = !title && state.camera === "third";
+    for (const id of HERO_IDS) {
+      const member = this.cast.members[id];
+      const live = third && id === state.hero;
+      if (!live && member.root.parent !== this.cast.root) this.cast.root.add(member.root);
+      if (live) {
+        if (member.root.parent !== this.scene) this.scene.add(member.root);
+        member.root.visible = true;
+        member.tick(state.time, true, false);
+        member.root.position.set(state.x, state.y - 1.62, state.z);
+        member.root.rotation.set(0, state.yaw, 0);
+        member.root.scale.setScalar(1);
+      } else if (title) {
+        member.root.visible = true;
+      } else {
+        member.root.visible = false;
+      }
+    }
   }
 
   pickHero(clientX: number, clientY: number): HeroId | null {

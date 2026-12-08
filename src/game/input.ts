@@ -8,6 +8,11 @@ const GAME_KEYS = new Set([
   "ArrowLeft",
   "ArrowRight",
   "Space",
+  "KeyH",
+  "ControlLeft",
+  "ControlRight",
+  "ShiftLeft",
+  "ShiftRight",
 ]);
 
 export interface StickCss {
@@ -31,6 +36,7 @@ export class Input {
 
   private queueDash = false;
   private queueNova = false;
+  private queueFlight = false;
   private stickId: number | null = null;
   private stickOrigin: { x: number; y: number } | null = null;
   private stickNow: { x: number; y: number } | null = null;
@@ -61,6 +67,12 @@ export class Input {
   consumeNova(): boolean {
     const v = this.queueNova;
     this.queueNova = false;
+    return v;
+  }
+
+  consumeFlight(): boolean {
+    const v = this.queueFlight;
+    this.queueFlight = false;
     return v;
   }
 
@@ -114,7 +126,8 @@ export class Input {
       return;
     }
     if (e.repeat || !this.playing()) return;
-    if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.queueDash = true;
+    if (e.code === "ControlLeft" || e.code === "ControlRight") this.queueDash = true;
+    if (e.code === "KeyH") this.queueFlight = true;
     if (e.code === "KeyF") this.queueNova = true;
     this.keys.add(e.code);
   }

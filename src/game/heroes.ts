@@ -20,9 +20,9 @@ export const HERO_IDS: readonly HeroId[] = ["soren", "calder", "vesper"];
 export const HEROES: Record<HeroId, Hero> = {
   soren: {
     id: "soren",
-    name: "Soren",
+    name: "Jake Frost",
     role: "Frost wanderer",
-    blurb: "Silver hair, a glacier-blue hoodie, and a crooked staff that packs the wind into snow.",
+    blurb: "Silver and glacier blue. A crooked staff packs the wind into snow.",
     ball: 0xf7fbff,
     ballEmit: 0xd4f1ff,
     glow: 0xc5f0ff,
@@ -33,9 +33,9 @@ export const HEROES: Record<HeroId, Hero> = {
   },
   calder: {
     id: "calder",
-    name: "Calder",
+    name: "Sandy",
     role: "Sand weaver",
-    blurb: "Gold hair, an ochre tunic, and a human frame wrapped in living dust.",
+    blurb: "Gold and ochre, wrapped in living dust.",
     ball: 0xffd56a,
     ballEmit: 0xff8a1e,
     glow: 0xffc14a,
@@ -46,9 +46,9 @@ export const HEROES: Record<HeroId, Hero> = {
   },
   vesper: {
     id: "vesper",
-    name: "Vesper",
+    name: "Pitch Black",
     role: "Night warden",
-    blurb: "Tall and pale in a black coat, with two spectral steeds. He throws shards of night.",
+    blurb: "Pale, in a black coat, with two steeds and shards of night.",
     ball: 0x2a2148,
     ballEmit: 0xb388ff,
     glow: 0xc4b5fd,

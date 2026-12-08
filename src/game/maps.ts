@@ -239,6 +239,7 @@ function lit(map: THREE.Texture, roughness = 0.88, emissive = 0x000000, intensit
   return new THREE.MeshStandardMaterial({
     map,
     roughness,
+    metalness: roughness < 0.55 ? 0.42 : 0.06,
     emissive,
     emissiveIntensity: intensity,
   });
@@ -585,6 +586,7 @@ export function buildArenas(): {
   root: THREE.Group;
   apply: (level: number, playing: boolean) => ArenaLook;
   drift: (x: number, z: number) => void;
+  ground: () => THREE.Object3D | null;
 } {
   const root = new THREE.Group();
   const maps = [buildForest(), buildTown(), buildWarren()];
@@ -604,6 +606,9 @@ export function buildArenas(): {
       const map = maps[shown];
       if (!map) return;
       map.far.position.set(-x * 0.12, 0, -z * 0.12);
+    },
+    ground(): THREE.Object3D | null {
+      return maps[shown]?.ground ?? null;
     },
   };
 }

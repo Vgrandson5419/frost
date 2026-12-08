@@ -3,7 +3,9 @@ import {
   BOSS_WAVE,
   demonHp,
   dropFor,
+  flatWish,
   planWave,
+  stepLocomotion,
   wrapAngle,
 } from "../src/game/logic.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing } from "../src/game/shadowwing.ts";
@@ -46,6 +48,16 @@ assert.equal(dropFor("imp", 0.1), "haste");
 assert.equal(dropFor("imp", 0.5), null);
 assert.equal(dropFor("boss", 0.1), "heart");
 assert.equal(dropFor("boss", 0.8), "haste");
+
+const right = flatWish(0, 0, 1);
+assert.ok(Math.abs(right.x - 1) < 1e-6 && Math.abs(right.z) < 1e-6);
+const ahead = flatWish(0, 1, 0);
+assert.ok(Math.abs(ahead.x) < 1e-6 && Math.abs(ahead.z + 1) < 1e-6);
+assert.equal(stepLocomotion("ground", true, false), "fly");
+assert.equal(stepLocomotion("fly", true, false), "ground");
+assert.equal(stepLocomotion("fly", false, true), "ground");
+assert.equal(stepLocomotion("fly", false, false), "fly");
+assert.equal(stepLocomotion("ground", false, true), "ground");
 
 const wrapped = wrapAngle(Math.PI * 3);
 assert.ok(Math.abs(Math.abs(wrapped) - Math.PI) < 1e-6);

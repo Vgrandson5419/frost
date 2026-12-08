@@ -68,6 +68,15 @@ export class AudioBus {
     this.blip(300, 620, 0.1, "sine", 0.04);
   }
 
+  click(): void {
+    this.blip(1400, 900, 0.04, "square", 0.03);
+  }
+
+  lift(): void {
+    this.blip(420, 760, 0.12, "sine", 0.05);
+    this.hiss(0.08, 1600, 0.04);
+  }
+
   nova(): void {
     this.blip(523, 880, 0.28, "sine", 0.06);
     this.blip(784, 1174, 0.32, "triangle", 0.04);

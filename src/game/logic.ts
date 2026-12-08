@@ -1,4 +1,4 @@
-import type { DemonKind } from "./types.ts";
+import type { DemonKind, Locomotion } from "./types.ts";
 
 export const DASH_COOLDOWN = 1.05;
 export const HUNT_ROUNDS = 5;
@@ -87,6 +87,26 @@ export function dropFor(kind: DemonKind, rng: number): "heart" | "haste" | null 
     return null;
   }
   return rng < 0.5 ? "heart" : "haste";
+}
+
+export const EYE = 1.62;
+
+/** Flat camera axes. Yaw never changes, and neither vector has a vertical component. */
+export function flatWish(yaw: number, forward: number, strafe: number): { x: number; z: number } {
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  return {
+    x: fx * forward + rx * strafe,
+    z: fz * forward + rz * strafe,
+  };
+}
+
+export function stepLocomotion(current: Locomotion, toggle: boolean, landed: boolean): Locomotion {
+  if (toggle) return current === "fly" ? "ground" : "fly";
+  if (current === "fly" && landed) return "ground";
+  return current;
 }
 
 export function readInt(key: string): number {

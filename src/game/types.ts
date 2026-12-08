@@ -1,5 +1,9 @@
 export type Mode = "title" | "play" | "break" | "pause" | "over" | "victory";
 
+export type Locomotion = "ground" | "fly";
+
+export type CameraMode = "first" | "third";
+
 export type DemonKind = "imp" | "brute" | "wraith" | "boss";
 
 export type DemonMode = "seek" | "dash";
@@ -116,6 +120,8 @@ export interface Player {
   dashCd: number;
   haste: number;
   downed: boolean;
+  locomotion: Locomotion;
+  takeoff: number;
 }
 
 export interface Announce {
