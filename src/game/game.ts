@@ -1,5 +1,5 @@
 import type { AudioBus } from "./audio.ts";
-import { HEROES, HERO_IDS, loadHero, saveHero, type HeroId } from "./heroes.ts";
+import { HEROES, loadHero, saveHero, type HeroId } from "./heroes.ts";
 import { arenaName } from "./maps.ts";
 import type { Input } from "./input.ts";
 import {
@@ -18,7 +18,6 @@ import {
 } from "./logic.ts";
 import type {
   Announce,
-  AllyPose,
   Demon,
   DemonKind,
   Floater,
@@ -67,7 +66,6 @@ export class SkyHunt {
   private floaters: Floater[] = [];
   private novas: Nova[] = [];
   private queue: DemonKind[] = [];
-  private allies: (AllyPose & { fire: number })[] = [];
   private t = 0;
   private spawnCd = 0;
   private spawned = 0;
@@ -182,14 +180,6 @@ export class SkyHunt {
     this.novaR = 0;
     this.spawned = 0;
     this.towardPower = 0;
-    this.allies = HERO_IDS.filter((id) => id !== this.hero).map((id, i) => ({
-      id,
-      x: i === 0 ? -3.2 : 3.2,
-      y: 14.4,
-      z: 11,
-      yaw: 0,
-      fire: 0.35 + i * 0.2,
-    }));
     this.tutorial = this.night === 1 ? 8 : 0;
     this.announce = null;
     this.beginWave();
@@ -270,7 +260,6 @@ export class SkyHunt {
     this.view.place(p.x, p.y, p.z, p.yaw, p.pitch, this.roll, this.fov(), this.t, this.speed, this.recoil);
     if (wish.fire) this.shoot();
 
-    this.stepAllies(dt);
     this.stepBalls(dt);
     this.stepMotes(dt);
     this.stepDemons(dt);
@@ -310,7 +299,6 @@ export class SkyHunt {
       novaR: this.novaR,
       hero: this.hero,
       level: this.night,
-      allies: this.allies,
     });
   }
 
@@ -449,59 +437,6 @@ export class SkyHunt {
     this.audio.nova();
     this.novaFlash = 0.28;
     this.shake = Math.min(1, this.shake + 0.45);
-  }
-
-  private stepAllies(dt: number): void {
-    const p = this.player;
-    let foe: Demon | undefined;
-    let best = Infinity;
-    for (const d of this.demons) {
-      if (d.dead) continue;
-      const dist = (d.x - p.x) ** 2 + (d.y - p.y) ** 2 + (d.z - p.z) ** 2;
-      if (dist < best) {
-        best = dist;
-        foe = d;
-      }
-    }
-    const fx = -Math.sin(p.yaw);
-    const fz = -Math.cos(p.yaw);
-    const rx = Math.cos(p.yaw);
-    const rz = -Math.sin(p.yaw);
-    for (let i = 0; i < this.allies.length; i++) {
-      const ally = this.allies[i];
-      if (!ally) continue;
-      const flank = i === 0 ? -3.2 : 3.2;
-      const follow = 1 - Math.exp(-2.2 * dt);
-      ally.x += (p.x + rx * flank + fx * 7 - ally.x) * follow;
-      ally.y += (p.y - 2.6 - ally.y) * follow;
-      ally.z += (p.z + rz * flank + fz * 7 - ally.z) * follow;
-      const dx = (foe?.x ?? p.x + fx * 12) - ally.x;
-      const dy = (foe?.y ?? p.y) - ally.y - 1.2;
-      const dz = (foe?.z ?? p.z + fz * 12) - ally.z;
-      ally.yaw = Math.atan2(dx, dz);
-      ally.fire -= dt;
-      if (!foe || ally.fire > 0) continue;
-      const len = Math.hypot(dx, dy, dz) || 1;
-      const ox = ally.x + (dx / len) * 0.8;
-      const oy = ally.y + 1.25;
-      const oz = ally.z + (dz / len) * 0.8;
-      const speed = 42;
-      this.balls.push({
-        x: ox,
-        y: oy,
-        z: oz,
-        px: ox,
-        py: oy,
-        pz: oz,
-        vx: (dx / len) * speed,
-        vy: (dy / len) * speed,
-        vz: (dz / len) * speed,
-        r: 0.38,
-        life: 1.4,
-        hero: ally.id,
-      });
-      ally.fire = 0.62;
-    }
   }
 
   private shoot(): void {

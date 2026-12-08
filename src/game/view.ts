@@ -8,7 +8,7 @@ import { buildArenas } from "./maps.ts";
 import { clamp } from "./logic.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing, paintDemon } from "./shadowwing.ts";
 import type { Shadowwing } from "./shadowwing.ts";
-import type { AllyPose, Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
+import type { Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
 
 export interface DrawState {
   mode: Mode;
@@ -32,7 +32,6 @@ export interface DrawState {
   novaR: number;
   hero: HeroId;
   level: number;
-  allies: AllyPose[];
 }
 
 const heading = new THREE.Vector3();
@@ -258,14 +257,13 @@ export class SkyView {
     const title = state.mode === "title";
     this.useHero(state.hero);
     this.applyWorld(state.level, title);
+    if (!title) this.arenas.drift(state.x, state.z);
     this.cast.root.visible = title;
     this.rig.visible = !title;
     if (title) {
-      this.parkCast();
       this.poseTitle(state.time, state.hero);
       this.cast.animate(state.time, state.hero, this.camera.aspect);
     } else {
-      this.poseAllies(state.allies, state.time);
       this.place(
         state.x,
         state.y,
@@ -373,32 +371,6 @@ export class SkyView {
     this.fill.intensity = look.fill;
   }
 
-  private parkCast(): void {
-    for (const id of HERO_IDS) {
-      const member = this.cast.members[id];
-      member.root.visible = true;
-      if (member.root.parent !== this.cast.root) this.cast.root.add(member.root);
-    }
-  }
-
-  private poseAllies(allies: AllyPose[], time: number): void {
-    const shown = new Set(allies.map((ally) => ally.id));
-    for (const id of HERO_IDS) {
-      const member = this.cast.members[id];
-      const ally = allies.find((item) => item.id === id);
-      if (!ally || !shown.has(id)) {
-        member.root.visible = false;
-        continue;
-      }
-      if (member.root.parent !== this.scene) this.scene.add(member.root);
-      member.root.visible = true;
-      member.tick(time, true, false);
-      member.root.position.set(ally.x, ally.y, ally.z);
-      member.root.rotation.set(0, ally.yaw, 0);
-      member.root.scale.setScalar(id === "vesper" ? 1 : 1.35);
-    }
-  }
-
   private syncDemons(list: Demon[], time: number, level: number): void {
     const seen = new Set<number>();
     for (const d of list) {
@@ -477,7 +449,7 @@ export class SkyView {
       glow.visible = true;
       mesh.position.set(b.x, b.y, b.z);
       glow.position.set(b.x, b.y, b.z);
-      const hero = HEROES[b.hero ?? this.hero];
+      const hero = HEROES[this.hero];
       const ballMat = mesh.material as THREE.MeshStandardMaterial;
       ballMat.color.setHex(hero.ball);
       ballMat.emissive.setHex(hero.ballEmit);

@@ -375,7 +375,7 @@ body.touch.playing #dock {
 }
 
 #vignette {
-  background: radial-gradient(circle at center, transparent 54%, rgba(16, 17, 57, 0.28) 100%);
+  background: radial-gradient(circle at center, transparent 46%, rgba(8, 10, 22, 0.42) 100%);
 }
 
 #hurt {

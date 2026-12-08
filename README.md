@@ -2,7 +2,7 @@
 
 A first-person 3D flight game. The opening screen asks you to choose a hunter: Soren, Calder, or Vesper. Each one is a rigged character with an idle animation. Then skim a cartoon glacier basin at twilight and shatter the winged demons with that hunter's shot.
 
-A level is five hunt rounds, then Ashmaw. Ordinary shots glance off him. Shatter ten demons and the superpower wakes; the burst is the only thing that breaks the warden. Clear the level and the next one is faster. Each level changes the ground — a night lake, a sleeping town, then a green undercroft — and the demons change color with it. The hunters you did not choose fly beside you and fight. The level number sits in the top right.
+A level is five hunt rounds, then Ashmaw. Ordinary shots glance off him. Shatter ten demons and the superpower wakes; the burst is the only thing that breaks the warden. Clear the level and the next one is faster. Each level changes the ground — a night lake, a sleeping town, then a green undercroft — and the demons change color with it. All three hunters stand on the opening dais. Only the one you choose flies and fights. The level number sits in the top right.
 
 ## Play
 
