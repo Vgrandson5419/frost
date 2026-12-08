@@ -61,6 +61,7 @@ export interface Spark {
   life: number;
   max: number;
   color: number;
+  shard: boolean;
 }
 
 export interface Floater {

@@ -7,6 +7,7 @@ import {
   segmentHit,
   wrapAngle,
 } from "../src/game/logic.ts";
+import { animateShadowwing, disposeShadowwing, makeShadowwing } from "../src/game/shadowwing.ts";
 
 const wave1 = planWave(1);
 assert.equal(wave1.length, 5);
@@ -43,4 +44,20 @@ assert.equal(dropFor("boss", 0.8), "haste");
 const wrapped = wrapAngle(Math.PI * 3);
 assert.ok(Math.abs(Math.abs(wrapped) - Math.PI) < 1e-6);
 
-console.log("logic ok");
+for (const kind of ["imp", "brute", "wraith", "boss"] as const) {
+  const demon = makeShadowwing(kind);
+  const [left, right] = demon.userData.wings;
+  const l = left!.surface.getAttribute("position");
+  const r = right!.surface.getAttribute("position");
+  const tip = l.count - 1;
+  const restY = l.getY(tip);
+  assert.ok(l.getX(tip) < -1 && r.getX(tip) > 1, `${kind} has two outstretched wings`);
+  assert.ok(Math.abs(l.getX(tip) + r.getX(tip)) < 1e-5);
+  animateShadowwing(demon, Math.PI / 2, 1, .2, .5);
+  assert.ok(Math.abs(l.getY(tip) - restY) > .2, `${kind} wing deforms on the wingbeat`);
+  assert.ok(l.array.every(Number.isFinite));
+  assert.equal(demon.userData.body.rotation.z, .2);
+  disposeShadowwing(demon);
+}
+
+console.log("logic and creature animation ok");

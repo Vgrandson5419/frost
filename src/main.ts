@@ -79,7 +79,7 @@ function bestLine(): string {
 function lockLook(): void {
   if (coarse || input.touchUsed) return;
   if (document.pointerLockElement === canvas) return;
-  const lock = canvas.requestPointerLock();
+  const lock = canvas.requestPointerLock?.();
   void Promise.resolve(lock).catch(() => {});
 }
 
@@ -94,10 +94,10 @@ function showCard(mode: Mode): void {
   hud.hidden = !hunting;
 
   if (mode === "title") {
-    kicker.textContent = "Through his eyes";
+    kicker.textContent = "The northern hunt";
     heading.textContent = "Iceman";
     lead.textContent =
-      "You fly from inside the hood. The night is ahead of you. Break the black host with snow from the staff in your hands.";
+      "Fly over the frozen peaks. Aim your frost staff and shatter the demons before dawn.";
     primary.textContent = "Take the sky";
     stats.textContent = bestLine();
   } else if (mode === "pause") {

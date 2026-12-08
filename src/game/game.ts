@@ -414,9 +414,9 @@ export class SkyHunt {
     const mx = this.view.muzzle.x;
     const my = this.view.muzzle.y;
     const mz = this.view.muzzle.z;
-    let dx = this.view.forward.x + (Math.random() - 0.5) * 0.03;
-    let dy = this.view.forward.y + (Math.random() - 0.5) * 0.03;
-    let dz = this.view.forward.z + (Math.random() - 0.5) * 0.03;
+    let dx = this.view.shotDirection.x + (Math.random() - 0.5) * 0.018;
+    let dy = this.view.shotDirection.y + (Math.random() - 0.5) * 0.018;
+    let dz = this.view.shotDirection.z + (Math.random() - 0.5) * 0.018;
     const len = Math.hypot(dx, dy, dz) || 1;
     dx /= len;
     dy /= len;
@@ -820,7 +820,7 @@ export class SkyHunt {
     this.shattered += 1;
     this.player.frost = Math.min(1, this.player.frost + (d.kind === "boss" ? 0.55 : 0.22));
     this.floatAt(d.x, d.y + d.r + 0.4, d.z, `+${gained}`, "#f4fbff");
-    this.burst(d.x, d.y, d.z, d.kind === "boss" ? 36 : 16, 0xe9f8ff, d.kind === "boss" ? 7 : 3.5);
+    this.burst(d.x, d.y, d.z, d.kind === "boss" ? 36 : 16, 0xe9f8ff, d.kind === "boss" ? 7 : 3.5, true);
     this.burst(d.x, d.y, d.z, 8, 0x1a1020, 2);
     this.shake = Math.min(1, this.shake + (d.kind === "boss" ? 0.95 : 0.28));
     this.audio.shatter(this.combo);
@@ -1032,7 +1032,7 @@ export class SkyHunt {
     this.floaters = this.floaters.filter((f) => f.life > 0);
   }
 
-  private burst(x: number, y: number, z: number, count: number, color: number, speed: number): void {
+  private burst(x: number, y: number, z: number, count: number, color: number, speed: number, shard = false): void {
     for (let i = 0; i < count; i++) {
       const v = randomDir();
       const sp = speed * (0.4 + Math.random());
@@ -1046,6 +1046,7 @@ export class SkyHunt {
         life: 0.28 + Math.random() * 0.35,
         max: 0.63,
         color,
+        shard,
       });
     }
   }
