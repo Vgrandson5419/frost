@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Outfit:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,800;1,900&family=Outfit:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -22,7 +22,7 @@
     <div id="vignette"></div>
     <div id="hurt"></div>
     <div id="flash"></div>
-    <div id="crosshair"><i></i></div>
+    <div id="crosshair" aria-hidden="true"><i></i><span id="hitmark"></span></div>
     <div id="hud" hidden>
       <div id="hearts" aria-label="Hearts"></div>
       <div id="readout">
@@ -51,9 +51,9 @@
           <button id="secondary" class="ghost" type="button" hidden>Title</button>
         </div>
         <ul class="help" id="help">
-          <li><b>Fly</b><span>WASD or arrows to fly · mouse to look</span></li>
-          <li><b>Fight</b><span>Click or Space to throw · F for Nova</span></li>
-          <li><b>Dash</b><span>Shift to dash · Esc to pause</span></li>
+          <li><b>Fly</b><span><kbd>WASD</kbd> or arrows · mouse to look</span></li>
+          <li><b>Fight</b><span>Click or <kbd>Space</kbd> to throw · <kbd>F</kbd> for Nova</span></li>
+          <li><b>Dash</b><span><kbd>Shift</kbd> to dash · <kbd>Esc</kbd> to pause</span></li>
           <li><b>Touch</b><span>Left side to fly · right side to aim and throw</span></li>
         </ul>
         <p class="stats" id="stats"></p>

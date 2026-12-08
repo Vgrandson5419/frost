@@ -31,16 +31,18 @@ export function makeShadowwing(kind: DemonKind): Shadowwing {
   root.add(body);
   const brute = kind === "brute" || kind === "boss";
   const ghost = kind === "wraith";
-  const skin = new THREE.MeshStandardMaterial({ color: ghost ? 0x392952 : 0x252031, roughness: .68 });
-  const armor = new THREE.MeshStandardMaterial({ color: brute ? 0x47405a : 0x334052, roughness: .54, metalness: .2 });
-  const horn = new THREE.MeshStandardMaterial({ color: brute ? 0x877075 : 0x655a75, roughness: .6 });
+  const skin = new THREE.MeshStandardMaterial({ color: ghost ? 0x554394 : 0x2d305b, roughness: .62 });
+  const armor = new THREE.MeshStandardMaterial({ color: brute ? 0x454577 : 0x3f5098, roughness: .47, metalness: .07 });
+  const crest = new THREE.MeshStandardMaterial({ color: brute ? 0xb47c79 : 0x807cc2, roughness: .51 });
+  const horn = new THREE.MeshStandardMaterial({ color: brute ? 0xb98d8d : 0x7971aa, roughness: .59 });
   const wingMat = new THREE.MeshStandardMaterial({
     side: THREE.DoubleSide, vertexColors: true, roughness: .82, emissive: 0x291238, emissiveIntensity: .23,
   });
-  const vein = new THREE.LineBasicMaterial({ color: ghost ? 0x998abb : 0x76617f, transparent: true, opacity: .8 });
-  const eyes = new THREE.Color(ghost ? 0xdc8dff : brute ? 0xff793e : 0xff4a54);
+  const vein = new THREE.LineBasicMaterial({ color: ghost ? 0xbf9ee5 : 0xa977b6, transparent: true, opacity: .52 });
+  const eyes = new THREE.Color(ghost ? 0xefb3ff : brute ? 0xffb564 : 0xff8865);
   const light = new THREE.MeshBasicMaterial({ color: eyes, toneMapped: false });
-  const hollow = new THREE.MeshStandardMaterial({ color: 0x14101c, roughness: .9 });
+  const hollow = new THREE.MeshBasicMaterial({ color: 0x1b1637 });
+  const teeth = new THREE.MeshStandardMaterial({ color: 0xf3cbad, roughness: .62 });
   const orb = new THREE.SphereGeometry(1, 16, 12);
   const ellipsoid = (parent: THREE.Object3D, mat: THREE.Material, p: Point, size: Point) => {
     const m = new THREE.Mesh(orb, mat);
@@ -49,27 +51,62 @@ export function makeShadowwing(kind: DemonKind): Shadowwing {
     parent.add(m);
     return m;
   };
-  ellipsoid(body, skin, [0, -.05, 0], [brute ? .56 : .41, .59, .32]);
-  ellipsoid(body, armor, [0, .13, .222], [.31, .37, .16]);
-  ellipsoid(body, skin, [0, -.47, -.11], [.26, .29, .23]);
+  const build = brute ? 1.16 : ghost ? .82 : .98;
+  const trunk = sculpt(skin, [
+    [-.62, .08, .10, -.10], [-.46, .22, .21, -.09], [-.24, .26, .23, -.05],
+    [0, .39, .29, 0], [.23, .53, .265, -.03], [.36, .44, .23, -.02],
+    [.5, .15, .16, .055], [.56, .09, .09, .08],
+  ]);
+  trunk.scale.x = build;
+  body.add(trunk);
+  const harness = sculpt(armor, [
+    [-.39, .044, .014, .19], [-.28, .15, .041, .234], [-.06, .23, .080, .254],
+    [.15, .37, .082, .235], [.34, .29, .056, .223], [.405, .092, .019, .19],
+  ], .76);
+  harness.scale.x = build;
+  body.add(harness);
+  const buckle = new THREE.Mesh(new THREE.OctahedronGeometry(brute ? .118 : .077), crest);
+  buckle.scale.set(1, 1.35, .43);
+  buckle.position.set(0, .08, .343);
+  body.add(buckle);
   const head = new THREE.Group();
-  head.position.set(0, .53, .13);
+  head.position.set(0, .53, .15);
   body.add(head);
-  ellipsoid(head, skin, [0, .05, 0], [.28, .27, .23]);
-  ellipsoid(head, armor, [0, .02, .16], [.205, .18, .132]);
-  ellipsoid(head, hollow, [0, -.1, .242], [.126, .056, .031]);
-  ellipsoid(head, skin, [0, -.158, .17], [.15, .076, .122]);
+  head.add(sculpt(skin, [
+    [-.236, .07, .08, .13], [-.195, .17, .12, .13], [-.116, .23, .18, .091],
+    [-.04, .308, .202, .06], [.086, .32, .229, .035], [.196, .305, .228, .015],
+    [.26, .236, .197, -.006], [.31, .095, .097, -.014], [.325, .009, .009, -.015],
+  ], .91));
+  ellipsoid(head, hollow, [0, -.135, .258], [.169, .054, .066]);
+  ellipsoid(head, skin, [0, -.184, .213], [.16, .061, .104]);
+  ellipsoid(head, armor, [0, -.028, .261], [.115, .072, .065]);
+  const chin = new THREE.Mesh(new THREE.OctahedronGeometry(.052), crest);
+  chin.scale.set(1, 1.28, .42);
+  chin.position.set(0, .2, .244);
+  head.add(chin);
   const feet: THREE.Group[] = [];
   for (const sign of [-1, 1]) {
-    ellipsoid(head, hollow, [sign * .12, .04, .25], [.096, .067, .055]);
-    const eye = ellipsoid(head, light, [sign * .12, .047, .295], [.065, .027, .017]);
-    eye.rotation.z = sign * .29;
-    ellipsoid(head, horn, [sign * .083, -.095, .267], [.021, .04, .021]);
-    head.add(tapered([[sign * .17, .18, .01], [sign * .27, .28, -.02], [sign * .33, .43, -.15], [sign * .29, .51, -.23]], .095, horn));
+    ellipsoid(head, hollow, [sign * .135, .067, .247], [.122, .089, .05]).rotation.z = sign * .32;
+    ellipsoid(head, light, [sign * .133, .071, .279], [.094, .044, .024]).rotation.z = sign * .42;
+    ellipsoid(head, hollow, [sign * .115, .069, .301], [.013, .028, .008]).rotation.z = sign * -.19;
+    ellipsoid(head, teeth, [sign * .153, .091, .301], [.014, .011, .008]);
+    head.add(tapered([[sign * .037, .087, .233], [sign * .12, .117, .229], [sign * .235, .179, .172], [sign * .28, .205, .145]], .069, armor, .27));
+    head.add(tapered([[sign * .093, -.107, .3], [sign * .098, -.145, .317], [sign * .084, -.179, .311]], .026, teeth));
+    head.add(tapered([[sign * .21, .195, .013], [sign * .333, .284, -.052], [sign * .415, .399, -.11], [sign * (ghost ? .49 : .355), .51, -.204]], .114, horn));
+    head.add(tapered([[sign * .24, .087, .012], [sign * .355, .125, -.07], [sign * .433, .18, -.125]], .063, armor));
+
+    const shoulderX = sign * (brute ? .46 : .38);
+    const shoulder = ellipsoid(body, armor, [shoulderX, .205, .047], [brute ? .224 : .17, .177, .233]);
+    shoulder.rotation.z = sign * .3;
+    body.add(tapered([[shoulderX, .16, .02], [sign * .57, -.035, .045], [sign * .49, -.21, .215]], .125, skin, .62));
+    ellipsoid(body, armor, [sign * .495, -.181, .205], [.103, .121, .121]);
+    for (let claw = 0; claw < 2; claw++) {
+      const x = sign * (.462 + claw * .071);
+      body.add(tapered([[x, -.208, .246], [x, -.282, .306], [x - sign * .019, -.312, .313]], .027, teeth));
+    }
     if (brute) {
       head.add(tapered([[sign * .12, .24, .047], [sign * .16, .36, .05], [sign * .15, .47, .09]], .047, horn));
-      ellipsoid(body, armor, [sign * .45, .23, .052], [.246, .22, .285]);
-      body.add(tapered([[sign * .46, .22, 0], [sign * .57, .33, -.05], [sign * .62, .46, -.19]], .117, horn));
+      body.add(tapered([[sign * .43, .29, -.001], [sign * .59, .39, -.06], [sign * .68, .47, -.21]], .105, horn));
     }
     const foot = new THREE.Group();
     foot.position.set(sign * .23, -.41, -.07);
@@ -82,8 +119,11 @@ export function makeShadowwing(kind: DemonKind): Shadowwing {
     }
   }
   if (kind === "boss") {
-    head.add(tapered([[0, .24, .08], [0, .39, .03], [0, .55, -.06]], .075, horn));
-    ellipsoid(body, light, [0, .16, .385], [.047, .1, .023]);
+    head.add(tapered([[0, .23, .095], [0, .42, .08], [0, .575, -.027]], .099, crest));
+    const ember = new THREE.Mesh(new THREE.OctahedronGeometry(.077), light);
+    ember.position.set(0, .08, .399);
+    ember.scale.set(.55, 1, .24);
+    body.add(ember);
   }
 
   const wings = [-1, 1].map((sign) => createWing(body, sign, wingMat, vein, ghost));
@@ -101,29 +141,31 @@ export function makeShadowwing(kind: DemonKind): Shadowwing {
   bar.visible = false;
   root.add(bar);
   root.scale.setScalar(kind === "boss" ? 2.45 : kind === "brute" ? 1.58 : 1.24);
-  root.userData = { body, head, wings, tail, feet, skins: [skin, armor, wingMat], bar, fill };
+  root.userData = { body, head, wings, tail, feet, skins: [skin, armor, wingMat, crest], bar, fill };
   animateShadowwing(root, 0, 0);
   return root;
 }
 
-const segments = 20;
+const segments = 28;
 const rows = 4;
-const leading = [[.24, .24, -.1], [.64, .46, -.14], [1.01, .65, -.19], [1.52, .59, -.35], [1.96, .31, -.55]];
-const trailing = [[.24, .01, -.22], [.54, -.39, -.22], [.69, -.13, -.31], [1.03, -.34, -.41], [1.22, -.035, -.48], [1.53, -.16, -.56], [1.67, .10, -.58], [1.84, .07, -.58], [1.96, .31, -.55]];
+const leading = [[.24, .24, -.1], [.61, .57, -.14], [1.02, .73, -.19], [1.56, .65, -.35], [2.05, .37, -.55]];
+const trailing = [[.24, .01, -.22], [.52, -.51, -.22], [.71, -.13, -.31], [1.03, -.43, -.41], [1.24, -.01, -.48], [1.57, -.25, -.56], [1.71, .10, -.58], [1.89, .04, -.58], [2.05, .37, -.55]];
 const ribStops = [.25, .5, .75];
 
 function createWing(body: THREE.Group, sign: number, material: Surface, vein: THREE.LineBasicMaterial, ghost: boolean): Wing {
   const surface = new THREE.BufferGeometry();
   const points = new Float32Array((segments + 1) * (rows + 1) * 3);
   const colors = new Float32Array(points.length);
-  const cap = new THREE.Color(ghost ? 0x685184 : 0x4c455f);
-  const web = new THREE.Color(ghost ? 0x322449 : 0x271b37);
+  const cap = new THREE.Color(ghost ? 0x7b68c7 : 0x4d488d);
+  const web = new THREE.Color(ghost ? 0x4c2b79 : 0x533059);
+  const trim = new THREE.Color(ghost ? 0xc98bdb : 0xa9638e);
   const c = new THREE.Color();
   const indices: number[] = [];
   for (let i = 0; i <= segments; i++) {
     for (let j = 0; j <= rows; j++) {
       const k = i * (rows + 1) + j;
-      c.copy(web).lerp(cap, (1 - j / rows) ** 2 * .7 + (j === rows ? .12 : 0)).toArray(colors, k * 3);
+      c.copy(web).lerp(cap, (1 - j / rows) ** 2 * .78)
+        .lerp(trim, (j / rows) ** 5 * (.27 + .16 * Math.sin(i / segments * Math.PI))).toArray(colors, k * 3);
       if (i < segments && j < rows) {
         const n = k + rows + 1;
         if (sign > 0) indices.push(k, k + 1, n, k + 1, n + 1, n);
@@ -203,6 +245,31 @@ export function animateShadowwing(root: Shadowwing, phase: number, time: number,
   tail.rotation.x = Math.cos(phase - .8) * .15;
   feet.forEach((foot, i) => { foot.rotation.x = Math.sin(phase - .7 + i * .26) * .15 - glide * .46; });
   for (const wing of wings) updateWing(wing, phase, glide);
+}
+
+// Cross-sections give the torso and scowling face a continuous shape, with
+// enough cheek and shoulder definition to read at small screen sizes.
+function sculpt(material: Surface, rings: [height: number, width: number, depth: number, centerZ: number][], form = 1): THREE.Mesh {
+  const sides = 26;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  rings.forEach(([height, width, depth, centerZ], i) => {
+    for (let j = 0; j < sides; j++) {
+      const theta = j * Math.PI * 2 / sides;
+      const x = Math.cos(theta), z = Math.sin(theta);
+      positions.push(width * Math.sign(x) * Math.abs(x) ** form, height,
+        centerZ + depth * Math.sign(z) * Math.abs(z) ** form);
+      if (i < rings.length - 1) {
+        const k = i * sides + j, next = i * sides + (j + 1) % sides;
+        indices.push(k, k + sides, next, next, k + sides, next + sides);
+      }
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, material);
 }
 
 function tapered(path: Point[], width: number, material: Surface, end = .025): THREE.Mesh {

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { clamp } from "./logic.ts";
 import { buildAlpineSky } from "./alpine.ts";
+import { buildFrostRig } from "./frost-rig.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing } from "./shadowwing.ts";
 import type { Shadowwing } from "./shadowwing.ts";
 import type { Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
@@ -27,9 +28,6 @@ export interface DrawState {
   novaR: number;
 }
 
-const HAND = new THREE.Vector3(0.32, -0.3, -0.58);
-const TIP = new THREE.Vector3(0.22, -0.19, -1.38);
-const UP = new THREE.Vector3(0, 1, 0);
 const heading = new THREE.Vector3();
 const target = new THREE.Vector3();
 
@@ -43,9 +41,7 @@ export class SkyView {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
   private readonly rig = new THREE.Group();
-  private readonly crystal: THREE.Object3D;
-  private readonly crystalBase = new THREE.Quaternion();
-  private readonly crystalSpin = new THREE.Quaternion();
+  private readonly staff = buildFrostRig();
   private readonly crystalLight: THREE.PointLight;
   private posed = false;
   private lastTime = 0;
@@ -53,8 +49,6 @@ export class SkyView {
   private lastPitch = 0;
   private swayX = 0;
   private swayY = 0;
-  private readonly hair: { mesh: THREE.Object3D; rz: number; rx: number }[] = [];
-  private grip: THREE.Object3D | null = null;
   private readonly alpine: ReturnType<typeof buildAlpineSky>;
   private readonly titleFoes: { mesh: Shadowwing; x: number; y: number; z: number }[] = [];
   private readonly demons = new Map<number, Shadowwing>();
@@ -89,20 +83,20 @@ export class SkyView {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.19;
     this.renderer.setClearColor(0x10182c, 1);
 
     this.camera = new THREE.PerspectiveCamera(76, 1, 0.05, 500);
     this.camera.rotation.order = "YXZ";
-    this.scene.fog = new THREE.FogExp2(0x384f72, 0.0058);
+    this.scene.fog = new THREE.FogExp2(0x879bd9, 0.0046);
     this.scene.background = new THREE.Color(0x10182c);
 
-    this.scene.add(new THREE.HemisphereLight(0xc5ddff, 0x3c2147, 1.1));
-    const moonLight = new THREE.DirectionalLight(0xc9dfff, 2.0);
+    this.scene.add(new THREE.HemisphereLight(0xd4eaff, 0x745aab, 1.52));
+    const moonLight = new THREE.DirectionalLight(0xa6e7ff, 1.8);
     moonLight.position.set(-10, 23, -38);
     this.scene.add(moonLight);
-    const fill = new THREE.DirectionalLight(0xffd5dd, 0.68);
-    fill.position.set(18, 12, 24);
+    const fill = new THREE.DirectionalLight(0xffdfbd, 1.85);
+    fill.position.set(-20, 12, 22);
     this.scene.add(fill);
 
     this.alpine = buildAlpineSky(this.scene);
@@ -124,9 +118,9 @@ export class SkyView {
 
     this.camera.add(this.rig);
     this.scene.add(this.camera);
-    this.crystal = this.buildBody();
+    this.rig.add(this.staff.root);
     this.crystalLight = new THREE.PointLight(0xc5f0ff, 2.4, 8, 2);
-    this.crystal.add(this.crystalLight);
+    this.staff.muzzle.add(this.crystalLight);
 
     this.nova = new THREE.Mesh(
       new THREE.SphereGeometry(1, 24, 16),
@@ -225,12 +219,10 @@ export class SkyView {
     this.rig.position.set(recoil * 0.02, 0, recoil * 0.08);
     this.settleMotion(time, yaw, pitch, speed, recoil);
     this.settleMotion(time, yaw, pitch, speed, recoil);
-    this.crystalSpin.setFromAxisAngle(UP, time * 0.35);
-    this.crystal.quaternion.copy(this.crystalBase).multiply(this.crystalSpin);
     this.camera.updateMatrixWorld(true);
     this.camera.getWorldDirection(this.forward);
     this.right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    this.crystal.getWorldPosition(this.muzzle);
+    this.staff.muzzle.getWorldPosition(this.muzzle);
     this.shotDirection.copy(this.camera.position).addScaledVector(this.forward, 24).sub(this.muzzle).normalize();
   }
 
@@ -284,8 +276,6 @@ export class SkyView {
     this.camera.rotation.set(-0.05 + Math.sin(time * 0.23) * 0.02, sway, Math.sin(time * 0.17) * 0.02);
     this.rig.position.set(0, Math.sin(time * 1.6) * 0.012, 0);
     this.settleMotion(time, sway, -.05, 1.2, 0);
-    this.crystalSpin.setFromAxisAngle(UP, time * 0.22);
-    this.crystal.quaternion.copy(this.crystalBase).multiply(this.crystalSpin);
     this.camera.updateMatrixWorld(true);
   }
 
@@ -548,13 +538,7 @@ export class SkyView {
     this.rig.position.x += this.swayY + bobX;
     this.rig.position.y += this.swayX + bobY;
     this.rig.rotation.set(this.swayX * 0.65, this.swayY * 0.35, -this.swayY * 1.1);
-    if (this.grip) this.grip.rotation.x = recoil * 0.28;
-
-    for (const strand of this.hair) {
-      const breeze = Math.sin(time * 1.7 + strand.rz * 10) * 0.06;
-      strand.mesh.rotation.z = strand.rz + this.swayY * 1.8 + breeze;
-      strand.mesh.rotation.x = strand.rx - this.swayX * 1.1 + Math.sin(time * 2.2 + strand.rx) * 0.04;
-    }
+    this.staff.animate(time, this.swayX, this.swayY, recoil);
   }
 
   private hideFrom(list: THREE.Object3D[], count: number): void {
@@ -562,121 +546,6 @@ export class SkyView {
       const item = list[i];
       if (item) item.visible = false;
     }
-  }
-
-  private buildBody(): THREE.Object3D {
-    const wood = new THREE.MeshStandardMaterial({
-      map: woodTexture(),
-      color: 0xffffff,
-      roughness: 0.72,
-      metalness: 0.04,
-    });
-    const woodDark = new THREE.MeshStandardMaterial({
-      color: 0x5a341c,
-      roughness: 0.8,
-    });
-    const hoodie = new THREE.MeshStandardMaterial({
-      map: frostTexture(),
-      color: 0xffffff,
-      roughness: 0.86,
-    });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xe2b39a, roughness: 0.55 });
-    const hair = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.45 });
-    const crystalMat = new THREE.MeshStandardMaterial({
-      color: 0xe7fbff,
-      emissive: 0x7ecfff,
-      emissiveIntensity: 0.65,
-      roughness: 0.12,
-      metalness: 0.05,
-    });
-
-    const shaft = new THREE.CatmullRomCurve3([
-      HAND.clone().add(new THREE.Vector3(.08, -.07, .23)), HAND.clone(),
-      new THREE.Vector3(.31, -.255, -.77), new THREE.Vector3(.26, -.28, -1.02),
-      new THREE.Vector3(.21, -.238, -1.21), TIP.clone(),
-    ]);
-    this.rig.add(new THREE.Mesh(staffGeometry(shaft, .046, .54), wood));
-    const knot = new THREE.CatmullRomCurve3([
-      shaft.getPointAt(.72), new THREE.Vector3(.204, -.215, -1.13), new THREE.Vector3(.148, -.169, -1.20),
-    ]);
-    this.rig.add(new THREE.Mesh(staffGeometry(knot, .022, .14), wood));
-    const axis = new THREE.Vector3(0, 0, 1);
-    const bandGeo = new THREE.TorusGeometry(.044, .0037, 6, 14);
-    for (let i = 0; i < 5; i++) {
-      const t = .30 + i * .011;
-      const band = new THREE.Mesh(bandGeo, woodDark);
-      band.position.copy(shaft.getPointAt(t));
-      band.quaternion.setFromUnitVectors(axis, shaft.getTangentAt(t));
-      this.rig.add(band);
-    }
-
-    const crystal = new THREE.Group();
-    crystal.position.copy(TIP);
-    crystal.quaternion.setFromUnitVectors(UP, shaft.getTangentAt(1));
-    this.crystalBase.copy(crystal.quaternion);
-    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.054, 0), crystalMat);
-    crystal.add(core);
-    const shardGeo = new THREE.CylinderGeometry(.017, .026, .116, 5);
-    for (let i = 0; i < 5; i++) {
-      const shard = new THREE.Mesh(shardGeo, crystalMat);
-      const a = (i / 5) * Math.PI * 2;
-      shard.position.set(Math.cos(a) * 0.037, 0.018 + i * .008, Math.sin(a) * 0.037);
-      shard.rotation.y = a;
-      shard.rotateZ(.43 + i * .09);
-      crystal.add(shard);
-    }
-    this.rig.add(crystal);
-
-    const hand = new THREE.Group();
-    hand.position.copy(HAND);
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), skin);
-    palm.scale.set(1.35, 0.7, 1.15);
-    palm.position.set(0, -0.01, 0.02);
-    hand.add(palm);
-    const curl = new THREE.Group();
-    hand.add(curl);
-    this.grip = curl;
-    const fingerGeo = new THREE.CapsuleGeometry(0.012, 0.04, 4, 6);
-    for (let f = 0; f < 4; f++) {
-      const finger = new THREE.Group();
-      finger.position.set((f - 1.5) * 0.03, 0.02, -0.01);
-      finger.rotation.x = 1.45;
-      const part = new THREE.Mesh(fingerGeo, skin);
-      part.position.y = 0.028;
-      const mid = new THREE.Mesh(fingerGeo, skin);
-      mid.position.y = 0.02;
-      mid.rotation.x = 0.7;
-      part.add(mid);
-      finger.add(part);
-      curl.add(finger);
-    }
-    const thumb = new THREE.Mesh(fingerGeo, skin);
-    thumb.position.set(-0.055, 0.0, 0.02);
-    thumb.rotation.set(0.5, 0.4, 1.15);
-    curl.add(thumb);
-    this.rig.add(hand);
-
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.42, 6, 10), hoodie);
-    pointAlong(sleeve, new THREE.Vector3(0.5, -0.48, -0.32), HAND.clone().add(new THREE.Vector3(0.02, -0.01, 0.02)));
-    this.rig.add(sleeve);
-    const cuff = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), hoodie);
-    cuff.scale.set(1.15, 0.7, 1.15);
-    cuff.position.copy(HAND).add(new THREE.Vector3(0.04, -0.02, 0.05));
-    this.rig.add(cuff);
-
-    for (let i = 0; i < 4; i++) {
-      const lock = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, .07, .05), new THREE.Vector3(.027, -.015, -.015),
-        new THREE.Vector3(.083 + i * .006, -.038, -.044),
-      ]);
-      const spike = new THREE.Mesh(staffGeometry(lock, .022, .04), hair);
-      spike.position.set(-.31 + i * .024, .67 + i * .012, -.82);
-      spike.rotation.z = -.26 - i * .18;
-      spike.rotation.x = -.3 + i * .13;
-      this.camera.add(spike);
-      this.hair.push({ mesh: spike, rz: spike.rotation.z, rx: spike.rotation.x });
-    }
-    return crystal;
   }
 
   private buildTitleFoes(): void {
@@ -692,36 +561,6 @@ export class SkyView {
       this.titleFoes.push({ mesh, x, y, z });
     }
   }
-}
-
-function staffGeometry(curve: THREE.CatmullRomCurve3, radius: number, end: number): THREE.TubeGeometry {
-  const segments = 32, sides = 10;
-  const tube = new THREE.TubeGeometry(curve, segments, radius, sides);
-  const pos = tube.getAttribute("position");
-  const uv = tube.getAttribute("uv");
-  const center = new THREE.Vector3();
-  const point = new THREE.Vector3();
-  for (let i = 0; i <= segments; i++) {
-    const t = i / segments;
-    curve.getPointAt(t, center);
-    for (let j = 0; j <= sides; j++) {
-      const k = i * (sides + 1) + j;
-      const ripple = Math.sin(t * 48 + Math.cos(j / sides * Math.PI * 2) * 1.2) * .045;
-      point.fromBufferAttribute(pos, k).lerp(center, (1 - end) * t + ripple);
-      pos.setXYZ(k, point.x, point.y, point.z);
-      uv.setXY(k, j / sides, t);
-    }
-  }
-  tube.computeVertexNormals();
-  return tube;
-}
-
-function pointAlong(mesh: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3): void {
-  const dir = new THREE.Vector3().subVectors(to, from);
-  const len = Math.max(0.001, dir.length());
-  mesh.position.copy(from).add(to).multiplyScalar(0.5);
-  mesh.quaternion.setFromUnitVectors(UP, dir.multiplyScalar(1 / len));
-  mesh.scale.set(1, len, 1);
 }
 
 function textSprite(text: string, color: string): THREE.Sprite {
@@ -744,66 +583,6 @@ function textSprite(text: string, color: string): THREE.Sprite {
   );
   sprite.scale.set(2.3, 0.64, 1);
   return sprite;
-}
-
-function woodTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 256;
-  const g = canvas.getContext("2d");
-  if (g) {
-    g.fillStyle = "#a86b3d";
-    g.fillRect(0, 0, 64, 256);
-    for (let i = 0; i < 28; i++) {
-      g.strokeStyle = i % 2 === 0 ? "#e0a56a" : "#5c341c";
-      g.globalAlpha = 0.55;
-      g.lineWidth = 1 + (i % 3);
-      g.beginPath();
-      const x = (i * 7) % 64;
-      g.moveTo(x, 0);
-      g.bezierCurveTo(x + 8, 80, x - 10, 160, x + 4, 256);
-      g.stroke();
-    }
-    g.globalAlpha = 1;
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
-
-function frostTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const g = canvas.getContext("2d");
-  if (g) {
-    g.fillStyle = "#3c527f";
-    g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = "rgba(236, 248, 255, 0.55)";
-    g.lineWidth = 1.4;
-    for (let i = 0; i < 16; i++) {
-      const x = (i * 23) % 120 + 4;
-      const y = (i * 17) % 110 + 6;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + 10, y + 14);
-      g.moveTo(x + 5, y + 6);
-      g.lineTo(x - 4, y + 12);
-      g.moveTo(x + 5, y + 6);
-      g.lineTo(x + 12, y + 8);
-      g.stroke();
-    }
-    g.fillStyle = "rgba(244, 251, 255, 0.28)";
-    g.fillRect(8, 18, 36, 22);
-    g.fillRect(70, 60, 40, 18);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
 }
 
 function glowTexture(): THREE.CanvasTexture {

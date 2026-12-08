@@ -36,6 +36,7 @@ const bannerSub = must<HTMLElement>("#banner-sub");
 const hint = must<HTMLParagraphElement>("#hint");
 const hurt = must<HTMLDivElement>("#hurt");
 const flash = must<HTMLDivElement>("#flash");
+const hitmark = must<HTMLSpanElement>("#hitmark");
 const stick = must<HTMLDivElement>("#stick");
 const stickKnob = must<HTMLElement>("#stick i");
 
@@ -155,6 +156,7 @@ function showCard(mode: Mode): void {
 
   hurt.style.opacity = String(Math.min(1, game.hurt * 1.6));
   flash.style.opacity = String(Math.min(0.7, game.flash * 2.2));
+  hitmark.style.opacity = String(Math.min(1, game.hitFeedback * 8));
 
   document.body.classList.toggle("touch", coarse || input.touchUsed);
   dashBtn.classList.toggle("ready", hunting && game.dashCd <= 0);

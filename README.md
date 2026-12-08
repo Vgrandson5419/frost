@@ -1,6 +1,6 @@
 # Iceman
 
-A first-person 3D flight game. Skim snowy ridgelines beneath the northern lights, aim your ice-tipped staff, and shatter the winged demons with snow.
+A first-person 3D flight game. Skim a cartoon glacier basin at twilight, aim your snowglass staff, and shatter the winged demons with snow.
 
 A night is five waves. Ashmaw, the crowned brute, waits on the fifth. Clear him and his escort and the night breaks. The next night is faster.
 
@@ -22,7 +22,7 @@ Open the local address Vite prints. Build a static version with `npm run build` 
 - **Nova** — land hits to fill the crystal, then press F or right-click. The ring freezes and damages everything it reaches.
 - **Pause** — Esc.
 
-The landscape, sky, and animated creatures are generated in the browser with Three.js and WebGL 2. A browser that cannot start WebGL shows a short message instead of the sky.
+The painted landscape, animated creatures, and first-person staff are built locally with Three.js and rendered with WebGL 2. No model or texture downloads are needed. A browser that cannot start WebGL shows a short message instead of the sky.
 
 Hearts are ice. A fallen crystal mends you. A gold snowflake makes the staff throw faster. Between waves, the cold gives one heart back.
 

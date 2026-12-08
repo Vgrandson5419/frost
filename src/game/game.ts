@@ -68,6 +68,7 @@ export class SkyHunt {
   private pendingVictory = 0;
   private shake = 0;
   private novaFlash = 0;
+  private hitFlash = 0;
   private tutorial = 0;
   private comboT = 0;
   private recoil = 0;
@@ -118,6 +119,10 @@ export class SkyHunt {
     return this.novaFlash;
   }
 
+  get hitFeedback(): number {
+    return this.hitFlash;
+  }
+
   get lesson(): number {
     return this.tutorial;
   }
@@ -148,6 +153,7 @@ export class SkyHunt {
     this.breakT = 0;
     this.shake = 0;
     this.novaFlash = 0;
+    this.hitFlash = 0;
     this.recoil = 0;
     this.roll = 0;
     this.speed = 0;
@@ -190,6 +196,7 @@ export class SkyHunt {
     }
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.novaFlash = Math.max(0, this.novaFlash - dt);
+    this.hitFlash = Math.max(0, this.hitFlash - dt);
     this.recoil = Math.max(0, this.recoil - dt * 6);
     this.tutorial = Math.max(0, this.tutorial - dt);
 
@@ -789,6 +796,7 @@ export class SkyHunt {
 
   private hurtDemon(d: Demon, dmg: number, nova: boolean): void {
     if (d.dead) return;
+    if (!nova) this.hitFlash = .18;
     d.hp -= dmg;
     d.hurt = 0.14;
     if (nova) d.frost = Math.max(d.frost, 1.35);

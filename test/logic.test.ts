@@ -8,6 +8,8 @@ import {
   wrapAngle,
 } from "../src/game/logic.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing } from "../src/game/shadowwing.ts";
+import { buildFrostRig } from "../src/game/frost-rig.ts";
+import { Mesh, MeshStandardMaterial, Vector3 } from "three";
 
 const wave1 = planWave(1);
 assert.equal(wave1.length, 5);
@@ -60,4 +62,13 @@ for (const kind of ["imp", "brute", "wraith", "boss"] as const) {
   disposeShadowwing(demon);
 }
 
-console.log("logic and creature animation ok");
+const frost = buildFrostRig();
+const muzzle = frost.muzzle.getWorldPosition(new Vector3());
+assert.ok(muzzle.z < -.9 && muzzle.x / -muzzle.z > .1, "staff fires from right of the reticle");
+const crystal = frost.root.getObjectByName("Faceted cyan snowglass");
+assert.ok(crystal instanceof Mesh && crystal.material instanceof MeshStandardMaterial);
+const rest = crystal.material.emissiveIntensity;
+frost.animate(0, 0, 0, 1);
+assert.ok(crystal.material.emissiveIntensity > rest, "the crystal lights up on release");
+
+console.log("logic, creature animation and staff rig ok");
