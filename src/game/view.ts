@@ -1,7 +1,10 @@
 import * as THREE from "three";
-import { clamp } from "./logic.ts";
+import { buildNightArm, buildSandArm, type ViewArm } from "./arms.ts";
 import { buildAlpineSky } from "./alpine.ts";
+import { buildHunterCast, type HunterCast } from "./cast.ts";
 import { buildFrostRig } from "./frost-rig.ts";
+import { HEROES, HERO_IDS, type HeroId } from "./heroes.ts";
+import { clamp } from "./logic.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing } from "./shadowwing.ts";
 import type { Shadowwing } from "./shadowwing.ts";
 import type { Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
@@ -26,6 +29,7 @@ export interface DrawState {
   sparks: Spark[];
   floaters: Floater[];
   novaR: number;
+  hero: HeroId;
 }
 
 const heading = new THREE.Vector3();
@@ -41,7 +45,15 @@ export class SkyView {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
   private readonly rig = new THREE.Group();
-  private readonly staff = buildFrostRig();
+  private readonly arms: Record<HeroId, ViewArm> = {
+    soren: buildFrostRig(),
+    calder: buildSandArm(),
+    vesper: buildNightArm(),
+  };
+  private readonly cast: HunterCast = buildHunterCast();
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private hero: HeroId = "soren";
   private readonly crystalLight: THREE.PointLight;
   private posed = false;
   private lastTime = 0;
@@ -100,6 +112,8 @@ export class SkyView {
     this.scene.add(fill);
 
     this.alpine = buildAlpineSky(this.scene);
+    this.cast.root.position.set(0, 12.15, -6);
+    this.scene.add(this.cast.root);
     this.buildTitleFoes();
     this.glowMap = glowTexture();
     this.iceShards = new THREE.InstancedMesh(
@@ -118,9 +132,13 @@ export class SkyView {
 
     this.camera.add(this.rig);
     this.scene.add(this.camera);
-    this.rig.add(this.staff.root);
+    for (const id of HERO_IDS) {
+      const arm = this.arms[id];
+      arm.root.visible = id === "soren";
+      this.rig.add(arm.root);
+    }
     this.crystalLight = new THREE.PointLight(0xc5f0ff, 2.4, 8, 2);
-    this.staff.muzzle.add(this.crystalLight);
+    this.arms.soren.muzzle.add(this.crystalLight);
 
     this.nova = new THREE.Mesh(
       new THREE.SphereGeometry(1, 24, 16),
@@ -222,14 +240,19 @@ export class SkyView {
     this.camera.updateMatrixWorld(true);
     this.camera.getWorldDirection(this.forward);
     this.right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    this.staff.muzzle.getWorldPosition(this.muzzle);
+    this.arms[this.hero].muzzle.getWorldPosition(this.muzzle);
     this.shotDirection.copy(this.camera.position).addScaledVector(this.forward, 24).sub(this.muzzle).normalize();
   }
 
   draw(state: DrawState): void {
     const title = state.mode === "title";
-    if (title) this.poseTitle(state.time);
-    else {
+    this.useHero(state.hero);
+    this.cast.root.visible = title;
+    this.rig.visible = !title;
+    if (title) {
+      this.poseTitle(state.time, state.hero);
+      this.cast.animate(state.time, state.hero, this.camera.aspect);
+    } else {
       this.place(
         state.x,
         state.y,
@@ -270,12 +293,52 @@ export class SkyView {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private poseTitle(time: number): void {
-    const sway = Math.sin(time * 0.18) * 0.22;
-    this.camera.position.set(Math.sin(sway) * 0.7, 16.35, 8.2);
-    this.camera.rotation.set(-0.05 + Math.sin(time * 0.23) * 0.02, sway, Math.sin(time * 0.17) * 0.02);
-    this.rig.position.set(0, Math.sin(time * 1.6) * 0.012, 0);
-    this.settleMotion(time, sway, -.05, 1.2, 0);
+  pickHero(clientX: number, clientY: number): HeroId | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1 || !this.cast.root.visible) return null;
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObject(this.cast.root, true);
+    for (const hit of hits) {
+      const id = this.cast.heroOf(hit.object);
+      if (id) return id;
+    }
+    return null;
+  }
+
+  private useHero(id: HeroId): void {
+    const hero = HEROES[id];
+    if (this.hero !== id) {
+      this.arms[this.hero].root.visible = false;
+      this.hero = id;
+      this.arms[id].root.visible = true;
+      this.arms[id].muzzle.add(this.crystalLight);
+    }
+    this.crystalLight.color.setHex(hero.glow);
+    const nova = this.nova.material as THREE.MeshBasicMaterial;
+    nova.color.setHex(hero.nova);
+  }
+
+  private poseTitle(time: number, hero: HeroId): void {
+    const narrow = this.camera.aspect < 0.92;
+    const dist = narrow ? 4.35 : 6.7;
+    const ang = Math.sin(time * 0.22) * (narrow ? 0.03 : 0.09);
+    const origin = this.cast.root.position;
+    const nextFov = narrow ? 64 : 42;
+    if (Math.abs(this.camera.fov - nextFov) > 0.2) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.set(
+      origin.x + Math.sin(ang) * 0.4,
+      origin.y + (narrow ? 0.85 : 0.7),
+      origin.z + dist,
+    );
+    const homes = narrow
+      ? { soren: -0.78, calder: 0.02, vesper: 0.82 }
+      : { soren: -1.72, calder: 0.22, vesper: 1.95 };
+    this.camera.lookAt(origin.x + homes[hero] * 0.08, origin.y + 1.45, origin.z);
     this.camera.updateMatrixWorld(true);
   }
 
@@ -356,6 +419,11 @@ export class SkyView {
       glow.visible = true;
       mesh.position.set(b.x, b.y, b.z);
       glow.position.set(b.x, b.y, b.z);
+      const hero = HEROES[this.hero];
+      const ballMat = mesh.material as THREE.MeshStandardMaterial;
+      ballMat.color.setHex(hero.ball);
+      ballMat.emissive.setHex(hero.ballEmit);
+      (glow.material as THREE.SpriteMaterial).color.setHex(hero.glow);
       const s = b.r * 0.62 * (1 + Math.sin(time * 7 + i) * 0.04);
       mesh.scale.set(s * 1.06, s * 0.9, s);
       mesh.rotation.x = time * 2.4 + i;
@@ -538,7 +606,7 @@ export class SkyView {
     this.rig.position.x += this.swayY + bobX;
     this.rig.position.y += this.swayX + bobY;
     this.rig.rotation.set(this.swayX * 0.65, this.swayY * 0.35, -this.swayY * 1.1);
-    this.staff.animate(time, this.swayX, this.swayY, recoil);
+    this.arms[this.hero].animate(time, this.swayX, this.swayY, recoil);
   }
 
   private hideFrom(list: THREE.Object3D[], count: number): void {
@@ -550,9 +618,9 @@ export class SkyView {
 
   private buildTitleFoes(): void {
     const spots: [number, number, number, DemonKind][] = [
-      [4.1, 17.75, -.15, "brute"],
-      [8.8, 20.25, -10.2, "imp"],
-      [1.1, 19.65, -12.5, "wraith"],
+      [7.2, 18.4, -16, "brute"],
+      [11.4, 20.6, -20, "imp"],
+      [-3.4, 19.4, -18, "wraith"],
     ];
     for (const [x, y, z, kind] of spots) {
       const mesh = makeShadowwing(kind);

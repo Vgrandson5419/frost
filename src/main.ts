@@ -1,6 +1,7 @@
 import "./style.css";
 import { AudioBus } from "./game/audio.ts";
 import { SkyHunt } from "./game/game.ts";
+import { HEROES, HERO_IDS, isHeroId } from "./game/heroes.ts";
 import { Input } from "./game/input.ts";
 import type { Metrics, Mode } from "./game/types.ts";
 
@@ -17,7 +18,6 @@ const heading = must<HTMLHeadingElement>("#heading");
 const lead = must<HTMLParagraphElement>("#lead");
 const primary = must<HTMLButtonElement>("#primary");
 const secondary = must<HTMLButtonElement>("#secondary");
-const help = must<HTMLUListElement>("#help");
 const stats = must<HTMLParagraphElement>("#stats");
 const mute = must<HTMLButtonElement>("#mute");
 const dashBtn = must<HTMLButtonElement>("#dash");
@@ -39,6 +39,9 @@ const flash = must<HTMLDivElement>("#flash");
 const hitmark = must<HTMLSpanElement>("#hitmark");
 const stick = must<HTMLDivElement>("#stick");
 const stickKnob = must<HTMLElement>("#stick i");
+const roster = must<HTMLDivElement>("#roster");
+const controls = must<HTMLParagraphElement>("#controls");
+const picks = [...roster.querySelectorAll<HTMLButtonElement>(".pick")];
 
 const audio = new AudioBus();
 let game: SkyHunt;
@@ -86,21 +89,30 @@ function lockLook(): void {
 
 function showCard(mode: Mode): void {
   const open = mode === "title" || mode === "pause" || mode === "over" || mode === "victory";
+  const choosing = mode === "title";
   overlay.hidden = !open;
-  overlay.classList.toggle("center", mode !== "title");
-  help.hidden = mode !== "title";
-  secondary.hidden = mode === "title";
+  overlay.classList.toggle("center", !choosing);
+  overlay.classList.toggle("choosing", choosing);
+  controls.hidden = !choosing;
+  roster.hidden = !choosing;
+  secondary.hidden = choosing;
   const hunting = mode === "play" || mode === "break";
   document.body.classList.toggle("playing", hunting);
+  document.body.dataset.hero = game.hero;
   hud.hidden = !hunting;
 
-  if (mode === "title") {
-    kicker.textContent = "The northern hunt";
+  if (choosing) {
+    const hero = HEROES[game.hero];
+    kicker.textContent = "Choose a hunter";
     heading.textContent = "Iceman";
-    lead.textContent =
-      "Fly over the frozen peaks. Aim your frost staff and shatter the demons before dawn.";
-    primary.textContent = "Take the sky";
+    lead.textContent = hero.blurb;
+    primary.textContent = `Fly as ${hero.name}`;
     stats.textContent = bestLine();
+    for (const btn of picks) {
+      const on = btn.dataset.hero === hero.id;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
   } else if (mode === "pause") {
     kicker.textContent = "Still";
     heading.textContent = "Holding";
@@ -152,7 +164,7 @@ function showCard(mode: Mode): void {
   waveline.textContent = `Night ${game.night} · Wave ${game.wave} · Host ${game.host}`;
   crystalFill.style.width = `${Math.round(game.frost * 100)}%`;
   crystal.classList.toggle("ready", game.frost >= 1);
-  crystalLabel.textContent = game.frost >= 1 ? "Nova ready" : "Frost";
+  crystalLabel.textContent = game.frost >= 1 ? "Nova ready" : HEROES[game.hero].meter;
 
   hurt.style.opacity = String(Math.min(1, game.hurt * 1.6));
   flash.style.opacity = String(Math.min(0.7, game.flash * 2.2));
@@ -175,6 +187,13 @@ function showCard(mode: Mode): void {
   }
 
   if (!hunting && document.pointerLockElement === canvas) document.exitPointerLock();
+}
+
+for (const btn of picks) {
+  btn.addEventListener("click", () => {
+    const id = btn.dataset.hero;
+    if (isHeroId(id)) game.setHero(id);
+  });
 }
 
 primary.addEventListener("click", () => {
@@ -212,6 +231,11 @@ novaBtn.addEventListener("pointerdown", (event) => {
 });
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (game.mode === "title") {
+    const picked = game.pickHero(event.clientX, event.clientY);
+    if (picked) game.setHero(picked);
+    return;
+  }
   if (event.pointerType === "mouse" && (game.mode === "play" || game.mode === "break")) lockLook();
 });
 
@@ -220,6 +244,18 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Escape") {
     if (game.mode === "play" || game.mode === "break") game.pause();
     else if (game.mode === "pause") game.resume();
+  }
+  if (game.mode === "title" && (event.code === "ArrowLeft" || event.code === "ArrowRight" || event.code === "Digit1" || event.code === "Digit2" || event.code === "Digit3")) {
+    event.preventDefault();
+    if (event.code.startsWith("Digit")) {
+      const id = HERO_IDS[Number(event.code.slice(5)) - 1];
+      if (id) game.setHero(id);
+    } else {
+      const index = HERO_IDS.indexOf(game.hero);
+      const step = event.code === "ArrowRight" ? 1 : -1;
+      const id = HERO_IDS[(index + step + HERO_IDS.length) % HERO_IDS.length];
+      if (id) game.setHero(id);
+    }
   }
   if (event.code === "Enter" && !(event.target instanceof HTMLButtonElement)) {
     if (game.mode === "title") {

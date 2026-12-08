@@ -8,8 +8,11 @@ import {
   wrapAngle,
 } from "../src/game/logic.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing } from "../src/game/shadowwing.ts";
+import { buildNightArm, buildSandArm } from "../src/game/arms.ts";
+import { buildHunterCast } from "../src/game/cast.ts";
 import { buildFrostRig } from "../src/game/frost-rig.ts";
-import { Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { HERO_IDS } from "../src/game/heroes.ts";
+import { Mesh, MeshStandardMaterial, Object3D, Vector3 } from "three";
 
 const wave1 = planWave(1);
 assert.equal(wave1.length, 5);
@@ -70,5 +73,29 @@ assert.ok(crystal instanceof Mesh && crystal.material instanceof MeshStandardMat
 const rest = crystal.material.emissiveIntensity;
 frost.animate(0, 0, 0, 1);
 assert.ok(crystal.material.emissiveIntensity > rest, "the crystal lights up on release");
+
+for (const build of [buildSandArm, buildNightArm]) {
+  const arm = build();
+  const muzzle = arm.muzzle.getWorldPosition(new Vector3());
+  assert.ok(muzzle.z < -0.9 && muzzle.x / -muzzle.z > 0.1, "the shot leaves to the right of the reticle");
+  arm.animate(0.4, 0.1, -0.1, 1);
+  assert.ok(arm.root.rotation.x !== 0 || arm.root.rotation.z !== 0);
+}
+
+const cast = buildHunterCast();
+let meshes = 0;
+const walk = (node: Object3D): void => {
+  if (node instanceof Mesh) meshes += 1;
+  for (const child of node.children) walk(child);
+};
+walk(cast.root);
+assert.ok(meshes > 40, "the hunters are built from many posed parts");
+for (const id of HERO_IDS) {
+  cast.animate(0.05, id, 1.6);
+  const before = cast.members[id].motion();
+  cast.animate(0.62, id, 1.6);
+  const after = cast.members[id].motion();
+  assert.notEqual(Number(before.toFixed(3)), Number(after.toFixed(3)), `${id} keeps moving`);
+}
 
 console.log("logic, creature animation and staff rig ok");

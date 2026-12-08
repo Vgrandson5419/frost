@@ -50,14 +50,25 @@
           <button id="primary" class="primary" type="button">Take the sky</button>
           <button id="secondary" class="ghost" type="button" hidden>Title</button>
         </div>
-        <ul class="help" id="help">
-          <li><b>Fly</b><span><kbd>WASD</kbd> or arrows · mouse to look</span></li>
-          <li><b>Fight</b><span>Click or <kbd>Space</kbd> to throw · <kbd>F</kbd> for Nova</span></li>
-          <li><b>Dash</b><span><kbd>Shift</kbd> to dash · <kbd>Esc</kbd> to pause</span></li>
-          <li><b>Touch</b><span>Left side to fly · right side to aim and throw</span></li>
-        </ul>
+        <p class="controls" id="controls">
+          Click a hunter, or press 1 2 3. Mouse looks, click throws, WASD flies, Shift dashes. On a phone, drag the left side to fly and the right side to aim.
+        </p>
         <p class="stats" id="stats"></p>
       </section>
+      <div id="roster" role="group" aria-label="Hunters" hidden>
+        <button class="pick soren" type="button" data-hero="soren" aria-pressed="false">
+          <strong>Soren</strong>
+          <span>Frost wanderer</span>
+        </button>
+        <button class="pick calder" type="button" data-hero="calder" aria-pressed="false">
+          <strong>Calder</strong>
+          <span>Sand weaver</span>
+        </button>
+        <button class="pick vesper" type="button" data-hero="vesper" aria-pressed="false">
+          <strong>Vesper</strong>
+          <span>Night warden</span>
+        </button>
+      </div>
     </div>
     <div id="dock">
       <button id="dash" class="padbtn" type="button">Dash</button>

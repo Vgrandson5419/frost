@@ -1,4 +1,5 @@
 import type { AudioBus } from "./audio.ts";
+import { HEROES, loadHero, saveHero, type HeroId } from "./heroes.ts";
 import type { Input } from "./input.ts";
 import {
   DASH_COOLDOWN,
@@ -39,6 +40,7 @@ const DASH_SPEED = 46;
 
 export class SkyHunt {
   mode: Mode = "title";
+  hero: HeroId = loadHero();
   score = 0;
   night = 1;
   wave = 1;
@@ -125,6 +127,16 @@ export class SkyHunt {
 
   get lesson(): number {
     return this.tutorial;
+  }
+
+  setHero(id: HeroId): void {
+    this.hero = id;
+    saveHero(id);
+  }
+
+  pickHero(clientX: number, clientY: number): HeroId | null {
+    if (this.mode !== "title") return null;
+    return this.view.pickHero(clientX, clientY);
   }
 
   resize(cssW: number, cssH: number, dpr: number): void {
@@ -276,6 +288,7 @@ export class SkyHunt {
       sparks: this.sparks,
       floaters: this.floaters,
       novaR: this.novaR,
+      hero: this.hero,
     });
   }
 
@@ -346,7 +359,7 @@ export class SkyHunt {
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       this.speed = Math.hypot(p.vx, p.vy, p.vz);
-      if (Math.random() < dt * 40) this.burst(p.x, p.y, p.z, 2, 0xf4fbff, 3);
+      if (Math.random() < dt * 40) this.burst(p.x, p.y, p.z, 2, HEROES[this.hero].trail, 3);
       return;
     }
     p.vx += (fx * forwardIn + rx * strafe) * ACCEL * dt;
@@ -396,7 +409,7 @@ export class SkyHunt {
     p.vz = (dz / len) * DASH_SPEED;
     p.dashT = 0.24;
     p.dashCd = DASH_COOLDOWN;
-    this.burst(p.x, p.y, p.z, 14, 0xf4fbff, 6);
+    this.burst(p.x, p.y, p.z, 14, HEROES[this.hero].burst, 6);
     this.audio.dash();
   }
 
@@ -444,7 +457,7 @@ export class SkyHunt {
     });
     this.recoil = 1;
     this.audio.shoot();
-    this.burst(mx, my, mz, 5, 0xe7f6ff, 2.2);
+    this.burst(mx, my, mz, 5, HEROES[this.hero].burst, 2.2);
   }
 
   private keepInside(): void {
@@ -475,7 +488,7 @@ export class SkyHunt {
       b.y += b.vy * dt;
       b.z += b.vz * dt;
       b.life -= dt;
-      if (Math.random() < 0.8) this.burst(b.x, b.y, b.z, 1, 0xf7fbff, 0.6);
+      if (Math.random() < 0.8) this.burst(b.x, b.y, b.z, 1, HEROES[this.hero].trail, 0.6);
     }
     this.balls = this.balls.filter((b) => b.life > 0);
   }
@@ -812,7 +825,7 @@ export class SkyHunt {
     else {
       this.player.frost = Math.min(1, this.player.frost + 0.12);
       this.audio.chip();
-      this.burst(d.x, d.y, d.z, 6, 0xe7f6ff, 2);
+      this.burst(d.x, d.y, d.z, 6, HEROES[this.hero].burst, 2);
     }
   }
 
@@ -828,7 +841,7 @@ export class SkyHunt {
     this.shattered += 1;
     this.player.frost = Math.min(1, this.player.frost + (d.kind === "boss" ? 0.55 : 0.22));
     this.floatAt(d.x, d.y + d.r + 0.4, d.z, `+${gained}`, "#f4fbff");
-    this.burst(d.x, d.y, d.z, d.kind === "boss" ? 36 : 16, 0xe9f8ff, d.kind === "boss" ? 7 : 3.5, true);
+    this.burst(d.x, d.y, d.z, d.kind === "boss" ? 36 : 16, HEROES[this.hero].burst, d.kind === "boss" ? 7 : 3.5, true);
     this.burst(d.x, d.y, d.z, 8, 0x1a1020, 2);
     this.shake = Math.min(1, this.shake + (d.kind === "boss" ? 0.95 : 0.28));
     this.audio.shatter(this.combo);
@@ -910,7 +923,7 @@ export class SkyHunt {
     this.queue = planWave(this.wave);
     this.spawned = 0;
     this.spawnCd = 0.4;
-    this.announce = waveCopy(this.wave);
+    this.announce = waveCopy(this.wave, HEROES[this.hero].name);
     if (this.wave === 5) this.audio.boss();
   }
 
@@ -918,7 +931,7 @@ export class SkyHunt {
     this.audio.wave();
     if (this.player.hp < this.player.maxHp) {
       this.player.hp += 1;
-      this.floatAt(this.player.x, this.player.y + 0.5, this.player.z, "frost mends", "#d7f4ff");
+      this.floatAt(this.player.x, this.player.y + 0.5, this.player.z, "mended", HEROES[this.hero].ink);
     }
     this.burst(this.player.x, this.player.y, this.player.z, 18, 0xe7f7ff, 4);
     if (this.wave >= 5) {
@@ -1118,10 +1131,10 @@ function worldRadius(kind: DemonKind): number {
   }
 }
 
-function waveCopy(wave: number): Announce {
+function waveCopy(wave: number, name: string): Announce {
   switch (wave) {
     case 1:
-      return { title: "Wave 1", sub: "Five in the dark. Turn, then break them.", life: 2.4 };
+      return { title: `${name} lifts off`, sub: "Five in the dark. Turn, then break them.", life: 2.4 };
     case 2:
       return { title: "Wave 2", sub: "A brute walks with them.", life: 2 };
     case 3:

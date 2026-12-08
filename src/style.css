@@ -57,6 +57,123 @@ body.playing canvas {
   justify-content: center;
 }
 
+#overlay.choosing {
+  align-items: stretch;
+  justify-content: space-between;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: max(56px, calc(env(safe-area-inset-top) + 46px));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+#overlay.choosing .card {
+  width: min(420px, 100%);
+  align-self: flex-start;
+  padding: 14px 16px 12px;
+}
+
+#overlay.choosing h1 {
+  font-size: clamp(36px, 5vw, 52px);
+}
+
+#overlay.choosing .lead,
+#overlay.choosing .controls,
+#overlay.choosing .stats {
+  font-size: 14px;
+}
+
+#overlay.choosing .actions {
+  margin-top: 12px;
+}
+
+#overlay.choosing .lead {
+  max-width: 62ch;
+}
+
+.controls {
+  margin: 10px 0 0;
+  color: #d5e9f8;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+#roster {
+  pointer-events: auto;
+  align-self: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: min(920px, 100%);
+}
+
+.pick {
+  text-align: left;
+  padding: 12px 14px 13px;
+  border-radius: 8px 18px 8px 18px;
+  border: 1px solid rgba(190, 230, 255, 0.28);
+  background: rgba(16, 24, 48, 0.78);
+  color: var(--ice);
+  backdrop-filter: blur(10px);
+}
+
+.pick strong {
+  display: block;
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.pick span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pick.on {
+  background: linear-gradient(160deg, rgba(64, 48, 28, 0.92), rgba(20, 28, 58, 0.92));
+}
+
+.pick.soren.on {
+  border-color: #b7e6ff;
+  box-shadow: 0 0 0 1px #b7e6ff, 0 0 24px rgba(120, 190, 255, 0.35);
+}
+
+.pick.calder.on {
+  border-color: #ffd56a;
+  box-shadow: 0 0 0 1px #ffd56a, 0 0 24px rgba(255, 180, 60, 0.35);
+}
+
+.pick.vesper.on {
+  border-color: #c4b5fd;
+  box-shadow: 0 0 0 1px #c4b5fd, 0 0 24px rgba(140, 110, 255, 0.4);
+}
+
+.pick:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+body[data-hero="calder"] {
+  --mint: #ffd27a;
+}
+
+body[data-hero="vesper"] {
+  --mint: #d4c6ff;
+}
+
+body[data-hero="calder"] #crystal i {
+  background: linear-gradient(90deg, #e0882a, #fff1c2);
+}
+
+body[data-hero="vesper"] #crystal i {
+  background: linear-gradient(90deg, #4c3d86, #efe7ff);
+}
+
 .card {
   pointer-events: auto;
   width: min(440px, 100%);
@@ -490,6 +607,31 @@ body.touch #crystal-label {
     align-items: flex-end;
     justify-content: center;
     padding-bottom: max(30px, calc(env(safe-area-inset-bottom) + 22px));
+  }
+
+  #overlay.choosing .controls,
+  #overlay.choosing .stats {
+    display: none;
+  }
+
+  #overlay.choosing .card {
+    padding: 10px 12px 8px;
+  }
+
+  #overlay.choosing h1 {
+    font-size: 34px;
+  }
+
+  .pick {
+    padding: 8px 8px 9px;
+  }
+
+  .pick strong {
+    font-size: 16px;
+  }
+
+  .pick span {
+    font-size: 11px;
   }
 
   .card {
