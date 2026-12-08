@@ -20,9 +20,39 @@ export interface Shadowwing extends THREE.Group {
     tail: THREE.Group;
     feet: THREE.Group[];
     skins: Surface[];
+    horn: Surface;
+    vein: THREE.LineBasicMaterial;
+    eyes: THREE.MeshBasicMaterial;
+    ghost: boolean;
+    brute: boolean;
     bar: THREE.Group;
     fill: THREE.Mesh;
   };
+}
+
+const HUES = [
+  { skin: 0x2d305b, ghost: 0x554394, armor: 0x3f5098, crest: 0x807cc2, horn: 0x7971aa, wing: 0xffffff, vein: 0xa977b6, eye: 0xff8865 },
+  { skin: 0x6a1c28, ghost: 0x8a3a55, armor: 0x9a3040, crest: 0xd47868, horn: 0xc09080, wing: 0xffb0a8, vein: 0xff9088, eye: 0xffe0c0 },
+  { skin: 0x1e4630, ghost: 0x3a6858, armor: 0x2f7a48, crest: 0x9ad070, horn: 0x6aaa60, wing: 0xc8f0a8, vein: 0xb0e090, eye: 0xe8ffb0 },
+  { skin: 0x5a3a14, ghost: 0x6a5040, armor: 0x8a6230, crest: 0xe0b060, horn: 0xc09050, wing: 0xffe0a8, vein: 0xffd090, eye: 0xfff0c0 },
+  { skin: 0x143848, ghost: 0x305868, armor: 0x206878, crest: 0x70d0d8, horn: 0x5090a0, wing: 0xb8ffff, vein: 0xa0f0f0, eye: 0xd8ffff },
+  { skin: 0x3a2060, ghost: 0x604080, armor: 0x5a30a0, crest: 0xc090e8, horn: 0x9070c0, wing: 0xe0c8ff, vein: 0xd0b0ff, eye: 0xf0d8ff },
+];
+
+export function demonHue(level: number): number {
+  return (Math.max(1, Math.floor(level)) - 1) % HUES.length;
+}
+
+export function paintDemon(root: Shadowwing, level: number): void {
+  const hue = HUES[demonHue(level)] ?? HUES[0];
+  const u = root.userData;
+  u.skins[0]?.color.setHex(u.ghost ? hue.ghost : hue.skin);
+  u.skins[1]?.color.setHex(hue.armor);
+  u.skins[2]?.color.setHex(hue.wing);
+  u.skins[3]?.color.setHex(hue.crest);
+  u.horn.color.setHex(hue.horn);
+  u.vein.color.setHex(hue.vein);
+  u.eyes.color.setHex(hue.eye);
 }
 
 export function makeShadowwing(kind: DemonKind): Shadowwing {
@@ -141,7 +171,7 @@ export function makeShadowwing(kind: DemonKind): Shadowwing {
   bar.visible = false;
   root.add(bar);
   root.scale.setScalar(kind === "boss" ? 2.45 : kind === "brute" ? 1.58 : 1.24);
-  root.userData = { body, head, wings, tail, feet, skins: [skin, armor, wingMat, crest], bar, fill };
+  root.userData = { body, head, wings, tail, feet, skins: [skin, armor, wingMat, crest], horn, vein, eyes: light, ghost, brute, bar, fill };
   animateShadowwing(root, 0, 0);
   return root;
 }

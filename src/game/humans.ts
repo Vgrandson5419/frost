@@ -88,13 +88,14 @@ function humanFace(
   const irisMat = mat(iris, 0.28, iris, 0.4);
   const pupil = new THREE.MeshBasicMaterial({ color: 0x14110f });
   const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const lip = mat(0xc07070, 0.45, 0x8a4048, 0.06);
+  const lip = mat(0xb56a68, 0.5, 0x7a4044, 0.04);
+  const nostril = mat(0x8a5048, 0.7, 0x5a3030, 0.02);
   const s = size;
   for (const sign of [-1, 1]) {
     const x = sign * spread;
-    orb(head, white, [x, 0.012 * s, forward], [0.032 * s, 0.022 * s, 0.014 * s]);
-    orb(head, irisMat, [x, 0.01 * s, forward + 0.012 * s], [0.016 * s, 0.016 * s, 0.008 * s]);
-    orb(head, pupil, [x, 0.009 * s, forward + 0.016 * s], [0.007 * s, 0.007 * s, 0.004 * s]);
+    orb(head, white, [x, 0.01 * s, forward], [0.026 * s, 0.016 * s, 0.012 * s]);
+    orb(head, irisMat, [x, 0.009 * s, forward + 0.01 * s], [0.012 * s, 0.012 * s, 0.006 * s]);
+    orb(head, pupil, [x, 0.008 * s, forward + 0.014 * s], [0.005 * s, 0.005 * s, 0.003 * s]);
     orb(head, glint, [x + sign * 0.007 * s, 0.018 * s, forward + 0.02 * s], [0.005 * s, 0.005 * s, 0.003 * s]);
     const lid = orb(head, skin, [x, 0.032 * s, forward + 0.006 * s], [0.036 * s, 0.008 * s, 0.012 * s]);
     lids.push(lid);
@@ -105,8 +106,10 @@ function humanFace(
   }
   orb(head, skin, [0, -0.008 * s, forward + 0.034 * s], [0.016 * s, 0.032 * s, 0.022 * s]);
   orb(head, skin, [0, -0.028 * s, forward + 0.022 * s], [0.02 * s, 0.012 * s, 0.014 * s]);
-  orb(head, lip, [0, -0.058 * s, forward + 0.016 * s], [0.03 * s, 0.008 * s, 0.01 * s]);
-  orb(head, lip, [0, -0.074 * s, forward + 0.01 * s], [0.028 * s, 0.008 * s, 0.01 * s]);
+  orb(head, lip, [0, -0.058 * s, forward + 0.014 * s], [0.024 * s, 0.006 * s, 0.008 * s]);
+  orb(head, lip, [0, -0.07 * s, forward + 0.01 * s], [0.022 * s, 0.006 * s, 0.008 * s]);
+  orb(head, nostril, [-0.008 * s, -0.028 * s, forward + 0.046 * s], [0.004 * s, 0.003 * s, 0.003 * s]);
+  orb(head, nostril, [0.008 * s, -0.028 * s, forward + 0.046 * s], [0.004 * s, 0.003 * s, 0.003 * s]);
   return { lids };
 }
 
@@ -161,8 +164,8 @@ export function buildSoren(): HumanRig {
   const root = new THREE.Group();
   root.name = "Soren";
   root.userData.hero = "soren";
-  const skin = mat(0xf0c2a4, 0.56, 0xe8b496, 0.05);
-  const hairMat = mat(0xf7fbff, 0.32, 0xffffff, 0.55);
+  const skin = mat(0xf0c2a4, 0.62, 0xc89078, 0.03);
+  const hairMat = mat(0xe7eef6, 0.48, 0xd5e0ee, 0.12);
   const hoodie = mat(0x2a629c, 0.78, 0x1c4c82, 0.08);
   const hoodieDeep = mat(0x1a4574, 0.82, 0x143860, 0.05);
   const pants = mat(0x6a4a34, 0.82, 0x4a3224, 0.04);
@@ -199,7 +202,7 @@ export function buildSoren(): HumanRig {
   orb(head, skin, [0, 0, 0], [0.1, 0.118, 0.104]);
   orb(head, skin, [0, -0.075, 0.02], [0.078, 0.05, 0.072]);
   orb(head, skin, [0, -0.11, 0.04], [0.028, 0.018, 0.02]);
-  const drawn = humanFace(head, skin, hairMat, 0x2a6fbe, 0.038, 0.108, -0.28, 1.35);
+  const drawn = humanFace(head, skin, hairMat, 0x3a6ea5, 0.034, 0.1, -0.22, 1.05);
   orb(head, hairMat, [0, 0.06, -0.015], [0.112, 0.06, 0.1]);
   orb(head, hairMat, [0.01, 0.078, 0.055], [0.1, 0.022, 0.028]);
   orb(chest, hoodieDeep, [0, 0.48, -0.12], [0.13, 0.1, 0.07]);
@@ -307,8 +310,8 @@ export function buildCalder(): HumanRig {
   const root = new THREE.Group();
   root.name = "Calder";
   root.userData.hero = "calder";
-  const skin = mat(0xd7a06c, 0.55, 0xc88858, 0.05);
-  const hairMat = mat(0xe8b43a, 0.4, 0xffc14a, 0.22);
+  const skin = mat(0xd7a06c, 0.62, 0xb07848, 0.03);
+  const hairMat = mat(0xc9962e, 0.48, 0xe0a040, 0.1);
   const tunic = mat(0xc47a3a, 0.76, 0xa85e28, 0.06);
   const tunicDeep = mat(0x8d4e22, 0.8, 0x6a3818, 0.04);
   const pants = mat(0x6d5340, 0.82, 0x4a3828, 0.04);
@@ -356,7 +359,7 @@ export function buildCalder(): HumanRig {
   orb(head, skin, [0, 0, 0], [0.102, 0.116, 0.106]);
   orb(head, skin, [0, -0.072, 0.018], [0.08, 0.048, 0.074]);
   orb(head, skin, [0, -0.108, 0.038], [0.03, 0.018, 0.02]);
-  const drawn = humanFace(head, skin, hairMat, 0x6a3a18, 0.038, 0.11, -0.55, 1.25);
+  const drawn = humanFace(head, skin, hairMat, 0x5c3a22, 0.034, 0.102, -0.4, 1.05);
   const spikes: THREE.Object3D[] = [];
   for (let i = 0; i < 7; i++) {
     const spike = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.11 + (i % 3) * 0.03, 5), hairMat);

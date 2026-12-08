@@ -7,6 +7,7 @@ export interface CastMember {
   root: THREE.Group;
   /** A channel that changes while the idle plays, so the rig cannot be a frozen prop. */
   motion: () => number;
+  tick: (time: number, selected: boolean, narrow: boolean) => void;
 }
 
 export interface HunterCast {

@@ -9,6 +9,8 @@ import {
 import { animateShadowwing, disposeShadowwing, makeShadowwing } from "../src/game/shadowwing.ts";
 import { buildNightArm, buildSandArm } from "../src/game/arms.ts";
 import { buildHunterCast } from "../src/game/cast.ts";
+import { arenaIndex } from "../src/game/maps.ts";
+import { demonHue } from "../src/game/shadowwing.ts";
 import { buildFrostRig } from "../src/game/frost-rig.ts";
 import { HERO_IDS } from "../src/game/heroes.ts";
 import { Mesh, MeshStandardMaterial, Object3D, Vector3 } from "three";
@@ -32,6 +34,12 @@ assert.equal(demonHp("imp", 1), 1);
 assert.equal(demonHp("imp", 2), 1);
 assert.equal(demonHp("imp", 3), 2);
 assert.equal(demonHp("boss", 1), 18);
+assert.equal(arenaIndex(1), 0);
+assert.equal(arenaIndex(2), 1);
+assert.equal(arenaIndex(3), 2);
+assert.equal(arenaIndex(4), 0);
+assert.notEqual(demonHue(1), demonHue(2));
+assert.equal(demonHue(1), demonHue(7));
 
 assert.equal(dropFor("imp", 0.01), "heart");
 assert.equal(dropFor("imp", 0.1), "haste");

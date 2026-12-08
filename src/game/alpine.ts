@@ -5,12 +5,15 @@ const moon = new THREE.Vector3(-.19, .45, -1).normalize();
 const safeHeight = 4.8;
 const material = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
-export function buildAlpineSky(scene: THREE.Scene): { time: { value: number }; dome: THREE.Mesh } {
+export function buildAlpineSky(scene: THREE.Scene): { time: { value: number }; dome: THREE.Mesh; vista: THREE.Group } {
   const time = { value: 0 };
   const dome = buildDome();
-  scene.add(dome, buildTerrain(), buildIceShelves(), buildClouds(time));
-  addDetails(scene);
-  return { time, dome };
+  const vista = new THREE.Group();
+  vista.name = "Glacier vista";
+  vista.add(buildTerrain(), buildIceShelves(), buildClouds(time));
+  addDetails(vista);
+  scene.add(dome, vista);
+  return { time, dome, vista };
 }
 
 function buildDome(): THREE.Mesh {
@@ -388,7 +391,7 @@ function crystalGeometry(): THREE.BufferGeometry {
 // x, y, z, width, height, exterior depth, rotation, local lean.
 type Placement = [number, number, number, number, number, number, number, number?];
 
-function batch(scene: THREE.Scene, geometry: THREE.BufferGeometry, placements: Placement[]): void {
+function batch(scene: THREE.Object3D, geometry: THREE.BufferGeometry, placements: Placement[]): void {
   const mesh = new THREE.InstancedMesh(geometry, material(), placements.length);
   const pose = new THREE.Object3D();
   placements.forEach(([x, y, z, sx, sy, sz, yaw, lean = 0], i) => {
@@ -402,7 +405,7 @@ function batch(scene: THREE.Scene, geometry: THREE.BufferGeometry, placements: P
   scene.add(mesh);
 }
 
-function addDetails(scene: THREE.Scene): void {
+function addDetails(scene: THREE.Object3D): void {
   const trees: Placement[] = [], crystals: Placement[] = [], drifts: Placement[] = [];
   const groves = [
     [-18,-11,11,8,19],[-21,-42,15,12,23],[22,-26,13,12,23],[34,-48,18,14,25],

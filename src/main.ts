@@ -28,6 +28,7 @@ const hud = must<HTMLDivElement>("#hud");
 const hearts = must<HTMLDivElement>("#hearts");
 const scoreline = must<HTMLParagraphElement>("#scoreline");
 const waveline = must<HTMLParagraphElement>("#waveline");
+const levelmark = must<HTMLParagraphElement>("#levelmark");
 const crystal = must<HTMLDivElement>("#crystal");
 const crystalFill = must<HTMLElement>("#crystal-fill");
 const crystalLabel = must<HTMLParagraphElement>("#crystal-label");
@@ -162,7 +163,8 @@ function showCard(mode: Mode): void {
   }
   const combo = game.combo > 1 ? `  ×${game.combo}` : "";
   scoreline.textContent = `Score ${formatScore(game.score)}${combo}`;
-  waveline.textContent = `Level ${game.night} · Round ${game.wave} · Host ${game.host}`;
+  levelmark.textContent = `Level ${game.night}`;
+  waveline.textContent = `Round ${game.wave} · Host ${game.host}`;
   const powerReady = game.frost >= 1;
   crystalFill.style.width = powerReady ? "100%" : `${Math.round((game.powerKills / SUPER_KILLS) * 100)}%`;
   crystal.classList.toggle("ready", powerReady);

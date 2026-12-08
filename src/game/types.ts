@@ -1,3 +1,5 @@
+import type { HeroId } from "./heroes.ts";
+
 export type Mode = "title" | "play" | "break" | "pause" | "over" | "victory";
 
 export type DemonKind = "imp" | "brute" | "wraith" | "boss";
@@ -38,6 +40,15 @@ export interface Snowball {
   vz: number;
   r: number;
   life: number;
+  hero?: HeroId;
+}
+
+export interface AllyPose {
+  id: HeroId;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
 }
 
 export interface Mote {

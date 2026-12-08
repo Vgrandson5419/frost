@@ -4,10 +4,11 @@ import { buildAlpineSky } from "./alpine.ts";
 import { buildHunterCast, type HunterCast } from "./cast.ts";
 import { buildFrostRig } from "./frost-rig.ts";
 import { HEROES, HERO_IDS, type HeroId } from "./heroes.ts";
+import { buildArenas } from "./maps.ts";
 import { clamp } from "./logic.ts";
-import { animateShadowwing, disposeShadowwing, makeShadowwing } from "./shadowwing.ts";
+import { animateShadowwing, disposeShadowwing, makeShadowwing, paintDemon } from "./shadowwing.ts";
 import type { Shadowwing } from "./shadowwing.ts";
-import type { Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
+import type { AllyPose, Demon, DemonKind, Floater, Mote, Pickup, Snowball, Spark, Mode } from "./types.ts";
 
 export interface DrawState {
   mode: Mode;
@@ -30,6 +31,8 @@ export interface DrawState {
   floaters: Floater[];
   novaR: number;
   hero: HeroId;
+  level: number;
+  allies: AllyPose[];
 }
 
 const heading = new THREE.Vector3();
@@ -62,6 +65,11 @@ export class SkyView {
   private swayX = 0;
   private swayY = 0;
   private readonly alpine: ReturnType<typeof buildAlpineSky>;
+  private readonly arenas = buildArenas();
+  private readonly hemi: THREE.HemisphereLight;
+  private readonly moon: THREE.DirectionalLight;
+  private readonly fill: THREE.DirectionalLight;
+  private readonly fog: THREE.FogExp2;
   private readonly titleFoes: { mesh: Shadowwing; x: number; y: number; z: number }[] = [];
   private readonly demons = new Map<number, Shadowwing>();
   private readonly ballMesh: THREE.Mesh[] = [];
@@ -100,18 +108,21 @@ export class SkyView {
 
     this.camera = new THREE.PerspectiveCamera(76, 1, 0.05, 500);
     this.camera.rotation.order = "YXZ";
-    this.scene.fog = new THREE.FogExp2(0x879bd9, 0.0046);
+    this.fog = new THREE.FogExp2(0x879bd9, 0.0046);
+    this.scene.fog = this.fog;
     this.scene.background = new THREE.Color(0x10182c);
 
-    this.scene.add(new THREE.HemisphereLight(0xd4eaff, 0x745aab, 1.52));
-    const moonLight = new THREE.DirectionalLight(0xa6e7ff, 1.8);
-    moonLight.position.set(-10, 23, -38);
-    this.scene.add(moonLight);
-    const fill = new THREE.DirectionalLight(0xffdfbd, 1.85);
-    fill.position.set(-20, 12, 22);
-    this.scene.add(fill);
+    this.hemi = new THREE.HemisphereLight(0xd4eaff, 0x745aab, 1.52);
+    this.scene.add(this.hemi);
+    this.moon = new THREE.DirectionalLight(0xa6e7ff, 1.8);
+    this.moon.position.set(-10, 23, -38);
+    this.scene.add(this.moon);
+    this.fill = new THREE.DirectionalLight(0xffdfbd, 1.85);
+    this.fill.position.set(-20, 12, 22);
+    this.scene.add(this.fill);
 
     this.alpine = buildAlpineSky(this.scene);
+    this.scene.add(this.arenas.root);
     this.cast.root.position.set(0, 12.15, -6);
     this.scene.add(this.cast.root);
     this.buildTitleFoes();
@@ -246,12 +257,15 @@ export class SkyView {
   draw(state: DrawState): void {
     const title = state.mode === "title";
     this.useHero(state.hero);
+    this.applyWorld(state.level, title);
     this.cast.root.visible = title;
     this.rig.visible = !title;
     if (title) {
+      this.parkCast();
       this.poseTitle(state.time, state.hero);
       this.cast.animate(state.time, state.hero, this.camera.aspect);
     } else {
+      this.poseAllies(state.allies, state.time);
       this.place(
         state.x,
         state.y,
@@ -279,8 +293,8 @@ export class SkyView {
       animateShadowwing(foe.mesh, state.time * 5 + foe.x, state.time, Math.sin(state.time * .7 + foe.x) * .14);
     }
 
-    if (!title) this.syncDemons(state.demons, state.time);
-    else this.syncDemons([], state.time);
+    if (!title) this.syncDemons(state.demons, state.time, state.level);
+    else this.syncDemons([], state.time, state.level);
     this.syncBalls(title ? [] : state.balls, state.time);
     this.syncMotes(title ? [] : state.motes, state.time);
     this.syncPickups(title ? [] : state.pickups, state.time);
@@ -342,13 +356,57 @@ export class SkyView {
     this.camera.updateMatrixWorld(true);
   }
 
-  private syncDemons(list: Demon[], time: number): void {
+  private applyWorld(level: number, title: boolean): void {
+    const look = this.arenas.apply(level, !title);
+    this.alpine.vista.visible = title;
+    this.alpine.dome.visible = title || look.nightSky;
+    this.flakes.visible = title || look.nightSky;
+    this.fog.color.setHex(look.fog);
+    this.fog.density = look.density;
+    (this.scene.background as THREE.Color).setHex(look.background);
+    this.renderer.setClearColor(look.background, 1);
+    this.hemi.color.setHex(look.sky);
+    this.hemi.groundColor.setHex(look.ground);
+    this.hemi.intensity = look.hemi;
+    this.moon.intensity = look.moon;
+    this.fill.color.setHex(look.fillColor);
+    this.fill.intensity = look.fill;
+  }
+
+  private parkCast(): void {
+    for (const id of HERO_IDS) {
+      const member = this.cast.members[id];
+      member.root.visible = true;
+      if (member.root.parent !== this.cast.root) this.cast.root.add(member.root);
+    }
+  }
+
+  private poseAllies(allies: AllyPose[], time: number): void {
+    const shown = new Set(allies.map((ally) => ally.id));
+    for (const id of HERO_IDS) {
+      const member = this.cast.members[id];
+      const ally = allies.find((item) => item.id === id);
+      if (!ally || !shown.has(id)) {
+        member.root.visible = false;
+        continue;
+      }
+      if (member.root.parent !== this.scene) this.scene.add(member.root);
+      member.root.visible = true;
+      member.tick(time, true, false);
+      member.root.position.set(ally.x, ally.y, ally.z);
+      member.root.rotation.set(0, ally.yaw, 0);
+      member.root.scale.setScalar(id === "vesper" ? 1 : 1.35);
+    }
+  }
+
+  private syncDemons(list: Demon[], time: number, level: number): void {
     const seen = new Set<number>();
     for (const d of list) {
       seen.add(d.id);
       let mesh = this.demons.get(d.id);
       if (!mesh) {
         mesh = makeShadowwing(d.kind);
+        paintDemon(mesh, level);
         this.scene.add(mesh);
         this.demons.set(d.id, mesh);
       }
@@ -419,7 +477,7 @@ export class SkyView {
       glow.visible = true;
       mesh.position.set(b.x, b.y, b.z);
       glow.position.set(b.x, b.y, b.z);
-      const hero = HEROES[this.hero];
+      const hero = HEROES[b.hero ?? this.hero];
       const ballMat = mesh.material as THREE.MeshStandardMaterial;
       ballMat.color.setHex(hero.ball);
       ballMat.emissive.setHex(hero.ballEmit);
