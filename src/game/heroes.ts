@@ -5,7 +5,6 @@ export interface Hero {
   name: string;
   role: string;
   blurb: string;
-  meter: string;
   ball: number;
   ballEmit: number;
   glow: number;
@@ -24,7 +23,6 @@ export const HEROES: Record<HeroId, Hero> = {
     name: "Soren",
     role: "Frost wanderer",
     blurb: "Silver hair, a glacier-blue hoodie, and a crooked staff that packs the wind into snow.",
-    meter: "Snow",
     ball: 0xf7fbff,
     ballEmit: 0xd4f1ff,
     glow: 0xc5f0ff,
@@ -37,8 +35,7 @@ export const HEROES: Record<HeroId, Hero> = {
     id: "calder",
     name: "Calder",
     role: "Sand weaver",
-    blurb: "Short and fierce. Spiked gold hair, an ochre cloak, and ribbons of living dust.",
-    meter: "Dust",
+    blurb: "Gold hair, an ochre tunic, and a human frame wrapped in living dust.",
     ball: 0xffd56a,
     ballEmit: 0xff8a1e,
     glow: 0xffc14a,
@@ -52,7 +49,6 @@ export const HEROES: Record<HeroId, Hero> = {
     name: "Vesper",
     role: "Night warden",
     blurb: "Tall and pale in a black coat, with two spectral steeds. He throws shards of night.",
-    meter: "Night",
     ball: 0x2a2148,
     ballEmit: 0xb388ff,
     glow: 0xc4b5fd,

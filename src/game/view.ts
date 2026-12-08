@@ -236,7 +236,6 @@ export class SkyView {
     }
     this.rig.position.set(recoil * 0.02, 0, recoil * 0.08);
     this.settleMotion(time, yaw, pitch, speed, recoil);
-    this.settleMotion(time, yaw, pitch, speed, recoil);
     this.camera.updateMatrixWorld(true);
     this.camera.getWorldDirection(this.forward);
     this.right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
@@ -338,7 +337,8 @@ export class SkyView {
     const homes = narrow
       ? { soren: -0.78, calder: 0.02, vesper: 0.82 }
       : { soren: -1.72, calder: 0.22, vesper: 1.95 };
-    this.camera.lookAt(origin.x + homes[hero] * 0.08, origin.y + 1.45, origin.z);
+    const lookY = hero === "calder" ? 1.32 : hero === "soren" ? 1.55 : 1.45;
+    this.camera.lookAt(origin.x + homes[hero] * 0.08, origin.y + lookY, origin.z);
     this.camera.updateMatrixWorld(true);
   }
 

@@ -2,7 +2,9 @@ import type { AudioBus } from "./audio.ts";
 import { HEROES, loadHero, saveHero, type HeroId } from "./heroes.ts";
 import type { Input } from "./input.ts";
 import {
+  BOSS_WAVE,
   DASH_COOLDOWN,
+  SUPER_KILLS,
   clamp,
   damp,
   demonHp,
@@ -77,6 +79,7 @@ export class SkyHunt {
   private roll = 0;
   private speed = 0;
   private novaR = 0;
+  private towardPower = 0;
   private nextId = 1;
   private nextFloat = 1;
   private nextPickup = 1;
@@ -91,6 +94,10 @@ export class SkyHunt {
 
   get frost(): number {
     return this.player.frost;
+  }
+
+  get powerKills(): number {
+    return this.towardPower;
   }
 
   get dashCd(): number {
@@ -171,6 +178,7 @@ export class SkyHunt {
     this.speed = 0;
     this.novaR = 0;
     this.spawned = 0;
+    this.towardPower = 0;
     this.tutorial = this.night === 1 ? 8 : 0;
     this.announce = null;
     this.beginWave();
@@ -421,7 +429,9 @@ export class SkyHunt {
       return;
     }
     p.frost = 0;
+    this.towardPower = 0;
     this.novas.push({ x: p.x, y: p.y, z: p.z, r: 0.6, max: 16, life: 0.55, hit: new Set() });
+    this.floatAt(p.x, p.y + 0.4, p.z, "superpower", HEROES[this.hero].ink);
     this.audio.nova();
     this.novaFlash = 0.28;
     this.shake = Math.min(1, this.shake + 0.45);
@@ -711,7 +721,7 @@ export class SkyHunt {
         const dz = d.z - n.z;
         if (dx * dx + dy * dy + dz * dz <= (n.r + d.r) * (n.r + d.r)) {
           n.hit.add(d.id);
-          this.hurtDemon(d, 2, true);
+          this.hurtDemon(d, d.kind === "boss" ? d.hp : 2, true);
         }
       }
       this.motes = this.motes.filter((mote) => {
@@ -773,7 +783,6 @@ export class SkyHunt {
           mote.life = 0;
           b.life = 0;
           this.score += 15;
-          this.player.frost = Math.min(1, this.player.frost + 0.04);
           this.burst(mote.x, mote.y, mote.z, 6, 0xffd0d4, 2);
           break;
         }
@@ -809,6 +818,15 @@ export class SkyHunt {
 
   private hurtDemon(d: Demon, dmg: number, nova: boolean): void {
     if (d.dead) return;
+    if (d.kind === "boss" && !nova) {
+      if (d.hurt <= 0) {
+        d.hurt = 0.28;
+        this.audio.deny();
+        this.floatAt(d.x, d.y + d.r, d.z, "warded", "#d7c4ff");
+        this.burst(d.x, d.y, d.z, 4, 0xc4b5fd, 1.5);
+      }
+      return;
+    }
     if (!nova) this.hitFlash = .18;
     d.hp -= dmg;
     d.hurt = 0.14;
@@ -823,7 +841,6 @@ export class SkyHunt {
     d.vz += (dz / len) * kick;
     if (d.hp <= 0) this.killDemon(d);
     else {
-      this.player.frost = Math.min(1, this.player.frost + 0.12);
       this.audio.chip();
       this.burst(d.x, d.y, d.z, 6, HEROES[this.hero].burst, 2);
     }
@@ -839,7 +856,7 @@ export class SkyHunt {
     const gained = demonScore(d.kind) * this.combo;
     this.score += gained;
     this.shattered += 1;
-    this.player.frost = Math.min(1, this.player.frost + (d.kind === "boss" ? 0.55 : 0.22));
+    this.noteKill(d.kind);
     this.floatAt(d.x, d.y + d.r + 0.4, d.z, `+${gained}`, "#f4fbff");
     this.burst(d.x, d.y, d.z, d.kind === "boss" ? 36 : 16, HEROES[this.hero].burst, d.kind === "boss" ? 7 : 3.5, true);
     this.burst(d.x, d.y, d.z, 8, 0x1a1020, 2);
@@ -853,6 +870,19 @@ export class SkyHunt {
     }
     const drop = dropFor(d.kind, Math.random());
     if (drop) this.dropAt(d.x, d.y, d.z, drop);
+  }
+
+  private noteKill(kind: DemonKind): void {
+    if (kind === "boss" || this.player.frost >= 1) return;
+    this.towardPower += 1;
+    if (this.towardPower >= SUPER_KILLS) {
+      this.player.frost = 1;
+      this.announce = {
+        title: "Superpower",
+        sub: "Ten demons down. The burst is the only thing that breaks the warden.",
+        life: 2.2,
+      };
+    }
   }
 
   private dropAt(x: number, y: number, z: number, kind: "heart" | "haste"): void {
@@ -920,11 +950,11 @@ export class SkyHunt {
   }
 
   private beginWave(): void {
-    this.queue = planWave(this.wave);
+    this.queue = planWave(this.wave, this.night);
     this.spawned = 0;
     this.spawnCd = 0.4;
-    this.announce = waveCopy(this.wave, HEROES[this.hero].name);
-    if (this.wave === 5) this.audio.boss();
+    this.announce = waveCopy(this.wave, this.night, HEROES[this.hero].name);
+    if (this.wave === BOSS_WAVE) this.audio.boss();
   }
 
   private clearWave(): void {
@@ -934,9 +964,9 @@ export class SkyHunt {
       this.floatAt(this.player.x, this.player.y + 0.5, this.player.z, "mended", HEROES[this.hero].ink);
     }
     this.burst(this.player.x, this.player.y, this.player.z, 18, 0xe7f7ff, 4);
-    if (this.wave >= 5) {
+    if (this.wave >= BOSS_WAVE) {
       this.pendingVictory = 1.4;
-      this.announce = { title: "Night broken", sub: "The host is shattered.", life: 1.8 };
+      this.announce = { title: "Level cleared", sub: "The warden is shattered.", life: 1.8 };
       this.shake = Math.min(1, this.shake + 0.45);
       return;
     }
@@ -964,7 +994,18 @@ export class SkyHunt {
       return;
     }
     if (this.mode !== "play") return;
+    this.reinforceBoss();
     if (this.queue.length === 0 && this.demons.length === 0 && this.spawned > 0) this.clearWave();
+  }
+
+  private reinforceBoss(): void {
+    if (this.wave < BOSS_WAVE || this.player.frost >= 1) return;
+    if (!this.demons.some((d) => d.kind === "boss" && !d.dead)) return;
+    const escorts =
+      this.demons.filter((d) => !d.dead && d.kind !== "boss").length +
+      this.queue.filter((kind) => kind !== "boss").length;
+    const need = SUPER_KILLS - this.towardPower;
+    for (let i = escorts; i < need; i++) this.queue.push("imp");
   }
 
   private stepSpawns(dt: number): void {
@@ -1131,18 +1172,25 @@ function worldRadius(kind: DemonKind): number {
   }
 }
 
-function waveCopy(wave: number, name: string): Announce {
+function waveCopy(wave: number, level: number, name: string): Announce {
+  if (wave >= BOSS_WAVE) {
+    return {
+      title: level <= 1 ? "Ashmaw" : `Ashmaw · level ${level}`,
+      sub: "Snow glances off. Only a superpower breaks him.",
+      life: 2.6,
+    };
+  }
   switch (wave) {
     case 1:
-      return { title: `${name} lifts off`, sub: "Five in the dark. Turn, then break them.", life: 2.4 };
+      return { title: `${name} lifts off`, sub: `Level ${level}. Five rounds, then the warden.`, life: 2.4 };
     case 2:
-      return { title: "Wave 2", sub: "A brute walks with them.", life: 2 };
+      return { title: "Round 2", sub: "A brute walks with them.", life: 2 };
     case 3:
-      return { title: "Wave 3", sub: "Wraiths slip the moonlight.", life: 2 };
+      return { title: "Round 3", sub: "Wraiths slip the moonlight.", life: 2 };
     case 4:
-      return { title: "Wave 4", sub: "The host comes thicker.", life: 2 };
+      return { title: "Round 4", sub: "The host comes thicker.", life: 2 };
     default:
-      return { title: "Ashmaw", sub: "Shatter the crown. Clear the escort.", life: 2.4 };
+      return { title: "Round 5", sub: "Last hunt before the warden.", life: 2 };
   }
 }
 

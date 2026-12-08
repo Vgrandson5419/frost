@@ -2,6 +2,7 @@ import "./style.css";
 import { AudioBus } from "./game/audio.ts";
 import { SkyHunt } from "./game/game.ts";
 import { HEROES, HERO_IDS, isHeroId } from "./game/heroes.ts";
+import { SUPER_KILLS } from "./game/logic.ts";
 import { Input } from "./game/input.ts";
 import type { Metrics, Mode } from "./game/types.ts";
 
@@ -74,10 +75,10 @@ function formatScore(n: number): string {
 }
 
 function bestLine(): string {
-  if (game.bestScore <= 0 && game.bestWave <= 0) return "Five waves. One night. You see it through his eyes.";
-  const night = game.bestNight > 0 ? game.bestNight : 1;
-  const wave = game.bestWave > 0 ? game.bestWave : 1;
-  return `Best score ${formatScore(game.bestScore)} · night ${night}, wave ${wave}`;
+  if (game.bestScore <= 0 && game.bestWave <= 0) return "Five rounds, then a warden. A superpower wakes after ten demons.";
+  const level = game.bestNight > 0 ? game.bestNight : 1;
+  const round = game.bestWave > 0 ? game.bestWave : 1;
+  return `Best score ${formatScore(game.bestScore)} · level ${level}, round ${round}`;
 }
 
 function lockLook(): void {
@@ -114,24 +115,24 @@ function showCard(mode: Mode): void {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
     }
   } else if (mode === "pause") {
-    kicker.textContent = "Still";
-    heading.textContent = "Holding";
-    lead.textContent = "The host waits where you left it.";
+    kicker.textContent = "Stopped";
+    heading.textContent = "Stopped";
+    lead.textContent = "The hunt is stopped. Resume when you are ready.";
     primary.textContent = "Resume";
     secondary.textContent = "Leave the sky";
-    stats.textContent = `Score ${formatScore(game.score)} · night ${game.night}, wave ${game.wave}`;
+    stats.textContent = `Score ${formatScore(game.score)} · level ${game.night}, round ${game.wave}`;
   } else if (mode === "over") {
     kicker.textContent = "Fallen";
     heading.textContent = "Fallen";
     lead.textContent = "The cold wasn't enough that time. The sky will take you back.";
     primary.textContent = "Rise again";
     secondary.textContent = "Title";
-    stats.textContent = `Score ${formatScore(game.score)} · ${game.shattered} shattered · night ${game.night}, wave ${game.wave}`;
+    stats.textContent = `Score ${formatScore(game.score)} · ${game.shattered} shattered · level ${game.night}, round ${game.wave}`;
   } else if (mode === "victory") {
-    kicker.textContent = "Night broken";
-    heading.textContent = "Unbroken";
-    lead.textContent = "Every demon of this night is shattered ice. Another night is already gathering.";
-    primary.textContent = "One more night";
+    kicker.textContent = "Level cleared";
+    heading.textContent = "Cleared";
+    lead.textContent = "Ashmaw is shattered. The next level is faster, and the warden returns.";
+    primary.textContent = "Next level";
     secondary.textContent = "Title";
     stats.textContent = `Score ${formatScore(game.score)} · ${game.shattered} demons shattered`;
   }
@@ -153,18 +154,19 @@ function showCard(mode: Mode): void {
   hint.hidden = !(hunting && game.lesson > 0 && game.wave === 1 && game.night === 1);
   hint.textContent =
     coarse || input.touchUsed
-      ? "Drag the right side to look and throw snow. Drag the left side to fly."
-      : "Move the mouse to look. W A S D flies the way you face. Hold click to throw snow.";
+      ? "Drag the right side to look and throw. Drag the left side to fly. Superpower wakes after ten demons."
+      : "Mouse looks. WASD flies. Hold click to throw. Esc stops the hunt. Superpower wakes after ten demons.";
   const bits = hearts.children;
   for (let i = 0; i < bits.length; i++) {
     bits[i]?.classList.toggle("on", i < game.hp);
   }
   const combo = game.combo > 1 ? `  ×${game.combo}` : "";
   scoreline.textContent = `Score ${formatScore(game.score)}${combo}`;
-  waveline.textContent = `Night ${game.night} · Wave ${game.wave} · Host ${game.host}`;
-  crystalFill.style.width = `${Math.round(game.frost * 100)}%`;
-  crystal.classList.toggle("ready", game.frost >= 1);
-  crystalLabel.textContent = game.frost >= 1 ? "Nova ready" : HEROES[game.hero].meter;
+  waveline.textContent = `Level ${game.night} · Round ${game.wave} · Host ${game.host}`;
+  const powerReady = game.frost >= 1;
+  crystalFill.style.width = powerReady ? "100%" : `${Math.round((game.powerKills / SUPER_KILLS) * 100)}%`;
+  crystal.classList.toggle("ready", powerReady);
+  crystalLabel.textContent = powerReady ? "Superpower" : `Power ${game.powerKills}/${SUPER_KILLS}`;
 
   hurt.style.opacity = String(Math.min(1, game.hurt * 1.6));
   flash.style.opacity = String(Math.min(0.7, game.flash * 2.2));
@@ -239,9 +241,22 @@ canvas.addEventListener("pointerdown", (event) => {
   if (event.pointerType === "mouse" && (game.mode === "play" || game.mode === "break")) lockLook();
 });
 
+let escapeAlreadyStopped = false;
+
+document.addEventListener("pointerlockchange", () => {
+  if (document.pointerLockElement === canvas) return;
+  if (game.mode !== "play" && game.mode !== "break") return;
+  escapeAlreadyStopped = true;
+  game.pause();
+  window.setTimeout(() => {
+    escapeAlreadyStopped = false;
+  }, 0);
+});
+
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   if (event.code === "Escape") {
+    if (escapeAlreadyStopped) return;
     if (game.mode === "play" || game.mode === "break") game.pause();
     else if (game.mode === "pause") game.resume();
   }

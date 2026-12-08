@@ -1,6 +1,9 @@
 import type { DemonKind } from "./types.ts";
 
 export const DASH_COOLDOWN = 1.05;
+export const HUNT_ROUNDS = 5;
+export const BOSS_WAVE = HUNT_ROUNDS + 1;
+export const SUPER_KILLS = 10;
 
 export function clamp(v: number, a: number, b: number): number {
   return Math.max(a, Math.min(b, v));
@@ -17,34 +20,23 @@ export function wrapAngle(a: number): number {
   return x - Math.PI;
 }
 
-export function planWave(wave: number): DemonKind[] {
-  switch (wave) {
-    case 1:
-      return ["imp", "imp", "imp", "imp", "imp"];
-    case 2:
-      return ["imp", "imp", "imp", "imp", "imp", "imp", "brute"];
-    case 3:
-      return ["imp", "imp", "imp", "imp", "brute", "brute", "wraith"];
-    case 4:
-      return ["imp", "imp", "imp", "imp", "imp", "imp", "brute", "brute", "wraith", "wraith"];
-    case 5:
-      return ["boss", "imp", "imp", "wraith"];
-    default:
-      return ["imp", "imp", "imp", "imp", "imp"];
+export function planWave(wave: number, level = 1): DemonKind[] {
+  const extra = Math.max(0, Math.floor(level) - 1);
+  if (wave >= BOSS_WAVE) {
+    const escorts: DemonKind[] = ["imp", "imp", "imp", "imp", "wraith"];
+    for (let i = 0; i < extra; i++) escorts.push(i % 2 === 0 ? "brute" : "imp");
+    return ["boss", ...escorts];
   }
-}
-
-export function demonRadius(kind: DemonKind): number {
-  switch (kind) {
-    case "imp":
-      return 16;
-    case "brute":
-      return 28;
-    case "wraith":
-      return 15;
-    case "boss":
-      return 50;
+  const round = Math.min(Math.max(1, Math.floor(wave)), HUNT_ROUNDS);
+  const count = 4 + round + extra;
+  const list: DemonKind[] = [];
+  for (let i = 0; i < count; i++) {
+    if (round >= 2 && i === count - 1) list.push("brute");
+    else if (round >= 3 && i === count - 2) list.push("wraith");
+    else if (round >= 4 && i % 5 === 0) list.push("brute");
+    else list.push("imp");
   }
+  return list;
 }
 
 export function demonHp(kind: DemonKind, night: number): number {
@@ -95,70 +87,6 @@ export function dropFor(kind: DemonKind, rng: number): "heart" | "haste" | null 
     return null;
   }
   return rng < 0.5 ? "heart" : "haste";
-}
-
-/** Closest t in [0,1] if the segment passes within r of the circle. */
-export function segmentHit(
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  cx: number,
-  cy: number,
-  r: number,
-): number | null {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const fx = x0 - cx;
-  const fy = y0 - cy;
-  const a = dx * dx + dy * dy;
-  if (a < 1e-8) return fx * fx + fy * fy <= r * r ? 0 : null;
-  const t = clamp(-(fx * dx + fy * dy) / a, 0, 1);
-  const qx = fx + dx * t;
-  const qy = fy + dy * t;
-  return qx * qx + qy * qy <= r * r ? t : null;
-}
-
-export function circlesOverlap(
-  x0: number,
-  y0: number,
-  r0: number,
-  x1: number,
-  y1: number,
-  r1: number,
-): boolean {
-  const dx = x0 - x1;
-  const dy = y0 - y1;
-  const r = r0 + r1;
-  return dx * dx + dy * dy <= r * r;
-}
-
-/** Staff grip and ice tip, matching the hero draw transform. */
-export function staffEnds(
-  x: number,
-  y: number,
-  aim: number,
-  lean: number,
-  face: number,
-  time: number,
-): { sx: number; sy: number; tx: number; ty: number } {
-  const bob = Math.sin(time * 3.1) * 3.2;
-  const lx = 18;
-  const ly = -2;
-  const flippedX = lx * face;
-  const c = Math.cos(lean);
-  const s = Math.sin(lean);
-  const rx = flippedX * c - ly * s;
-  const ry = flippedX * s + ly * c;
-  const sx = x + rx;
-  const sy = y + bob + ry;
-  const len = 64;
-  return {
-    sx,
-    sy,
-    tx: sx + Math.cos(aim) * len,
-    ty: sy + Math.sin(aim) * len,
-  };
 }
 
 export function readInt(key: string): number {

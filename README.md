@@ -2,7 +2,7 @@
 
 A first-person 3D flight game. The opening screen asks you to choose a hunter: Soren, Calder, or Vesper. Each one is a rigged character with an idle animation. Then skim a cartoon glacier basin at twilight and shatter the winged demons with that hunter's shot.
 
-A night is five waves. Ashmaw, the crowned brute, waits on the fifth. Clear him and his escort and the night breaks. The next night is faster.
+A level is five hunt rounds, then Ashmaw. Ordinary shots glance off him. Shatter ten demons and the superpower wakes; the burst is the only thing that breaks the warden. Clear the level and the next one is faster.
 
 ## Play
 
@@ -20,8 +20,8 @@ Open the local address Vite prints. Build a static version with `npm run build` 
 - **Choose** — on the opening screen, click a hunter or press 1, 2, or 3. Soren throws snow, Calder throws burning dust, and Vesper throws shards of night.
 - **Shot** — hold the left mouse button or Space. The shot leaves the tip of the staff. On a touch screen, holding the right half throws as you look.
 - **Dash** — Shift, or a double-tap on the left side. You slip through demons while dashing.
-- **Nova** — land hits to fill the crystal, then press F or right-click. The ring freezes and damages everything it reaches.
-- **Pause** — Esc.
+- **Superpower** — shatter ten demons. The crystal fills with the count, then F, right-click, or Super spends it. The ring is the only way to kill the warden, and it has to be earned again afterward.
+- **Stop** — Esc while you are hunting. The sky freezes until you resume.
 
 The painted landscape, animated creatures, and first-person staff are built locally with Three.js and rendered with WebGL 2. No model or texture downloads are needed. A browser that cannot start WebGL shows a short message instead of the sky.
 
