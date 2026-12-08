@@ -1,3 +1,4 @@
+import type { HunterTheme } from "../api/fortniteCosmetics.ts";
 import type { AudioBus } from "./audio.ts";
 import { HEROES, loadHero, saveHero, type HeroId } from "./heroes.ts";
 import { arenaName } from "./maps.ts";
@@ -173,6 +174,21 @@ export class SkyHunt {
   setHero(id: HeroId): void {
     this.hero = id;
     saveHero(id);
+  }
+
+  applyHunterTheme(theme: HunterTheme): void {
+    const hero = HEROES.hunter;
+    hero.name = theme.name;
+    hero.role = theme.rarity.displayValue;
+    hero.blurb = theme.description;
+    hero.ball = theme.cloth;
+    hero.ballEmit = theme.accent;
+    hero.glow = theme.accent;
+    hero.nova = theme.accent;
+    hero.burst = theme.cloth;
+    hero.trail = theme.accent;
+    hero.ink = theme.ink;
+    this.view.applyHunterTheme(theme);
   }
 
   pickHero(clientX: number, clientY: number): HeroId | null {

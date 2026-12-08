@@ -1,4 +1,4 @@
-export type HeroId = "soren" | "calder" | "vesper";
+export type HeroId = "soren" | "calder" | "vesper" | "hunter";
 
 export interface Hero {
   id: HeroId;
@@ -14,7 +14,7 @@ export interface Hero {
   ink: string;
 }
 
-export const HERO_IDS: readonly HeroId[] = ["soren", "calder", "vesper"];
+export const HERO_IDS: readonly HeroId[] = ["soren", "calder", "vesper", "hunter"];
 
 /** Original hunters. Their silhouettes follow the three references: silver hair and a crook, a gold dust weaver, and a pale warden between two steeds. */
 export const HEROES: Record<HeroId, Hero> = {
@@ -57,12 +57,25 @@ export const HEROES: Record<HeroId, Hero> = {
     trail: 0xd2c4ff,
     ink: "#e4d8ff",
   },
+  hunter: {
+    id: "hunter",
+    name: "Fortnite Hunter",
+    role: "Rare",
+    blurb: "A Fortnite outfit, worn on the night hunt.",
+    ball: 0x1d4e89,
+    ballEmit: 0x4aa3ff,
+    glow: 0x4aa3ff,
+    nova: 0x4aa3ff,
+    burst: 0x1d4e89,
+    trail: 0x4aa3ff,
+    ink: "#4aa3ff",
+  },
 };
 
 const HERO_KEY = "iceman-hero";
 
 export function isHeroId(value: string | undefined): value is HeroId {
-  return value === "soren" || value === "calder" || value === "vesper";
+  return value === "soren" || value === "calder" || value === "vesper" || value === "hunter";
 }
 
 export function loadHero(): HeroId {

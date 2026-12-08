@@ -52,6 +52,7 @@
         </p>
         <div class="actions">
           <button id="primary" class="primary" type="button">Take the sky</button>
+          <button id="reroll" class="ghost" type="button" hidden>Reroll skin</button>
           <button id="secondary" class="ghost" type="button" hidden>Title</button>
         </div>
         <div id="camera-pick" hidden>
@@ -59,7 +60,7 @@
           <button class="ghost" type="button" data-camera="third">Third person</button>
         </div>
         <p class="controls" id="controls">
-          Click a hunter, or press 1 2 3. Mouse looks. WASD walks. H flies. Ctrl dashes. Click throws. Esc opens settings.
+          Click a hunter, or press 1 2 3 4. Mouse looks. WASD walks. H flies. Ctrl dashes. Click throws. Esc opens settings.
         </p>
         <p class="stats" id="stats"></p>
       </section>
@@ -75,6 +76,11 @@
         <button class="pick vesper" type="button" data-hero="vesper" aria-pressed="false">
           <strong>Pitch Black</strong>
           <span>Night warden</span>
+        </button>
+        <button class="pick hunter" type="button" data-hero="hunter" aria-pressed="false">
+          <img id="hunter-icon" alt="" hidden />
+          <strong>Fortnite Hunter</strong>
+          <span>Rare</span>
         </button>
       </div>
     </div>
@@ -96,6 +102,7 @@
             <p>Night warden. Pale, a black coat, two steeds, and shards of night.</p>
           </article>
         </div>
+        <p class="lore-note">A fourth figure can wear a Fortnite outfit. Reroll it on the lobby before the hunt.</p>
         <div class="actions">
           <button id="skip-story" class="primary" type="button">Skip</button>
         </div>

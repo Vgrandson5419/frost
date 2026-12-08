@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { buildNightArm, buildSandArm, type ViewArm } from "./arms.ts";
+import type { HunterTheme } from "../api/fortniteCosmetics.ts";
+import { buildHunterArm, buildNightArm, buildSandArm, type HunterArm, type ViewArm } from "./arms.ts";
 import { buildAlpineSky } from "./alpine.ts";
 import { buildHunterCast, type HunterCast } from "./cast.ts";
 import { buildFrostRig } from "./frost-rig.ts";
@@ -53,10 +54,12 @@ export class SkyView {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
   private readonly rig = new THREE.Group();
+  private readonly hunterArm: HunterArm = buildHunterArm();
   private readonly arms: Record<HeroId, ViewArm> = {
     soren: buildFrostRig(),
     calder: buildSandArm(),
     vesper: buildNightArm(),
+    hunter: this.hunterArm,
   };
   private readonly cast: HunterCast = buildHunterCast();
   private readonly raycaster = new THREE.Raycaster();
@@ -457,6 +460,15 @@ export class SkyView {
     return null;
   }
 
+  applyHunterTheme(theme: HunterTheme): void {
+    this.cast.hunter.applyTheme(theme);
+    this.hunterArm.applyTheme(theme.cloth, theme.accent, theme.icon);
+    if (this.hero !== "hunter") return;
+    this.crystalLight.color.setHex(theme.accent);
+    const nova = this.nova.material as THREE.MeshBasicMaterial;
+    nova.color.setHex(theme.accent);
+  }
+
   private useHero(id: HeroId): void {
     const hero = HEROES[id];
     if (this.hero !== id) {
@@ -486,9 +498,9 @@ export class SkyView {
       origin.z + dist,
     );
     const homes = narrow
-      ? { soren: -0.78, calder: 0.02, vesper: 0.82 }
-      : { soren: -1.72, calder: 0.22, vesper: 1.95 };
-    const lookY = hero === "calder" ? 1.32 : hero === "soren" ? 1.55 : 1.45;
+      ? { soren: -1.05, calder: -0.35, hunter: 0.35, vesper: 1.05 }
+      : { soren: -2.2, calder: -0.75, hunter: 0.75, vesper: 2.2 };
+    const lookY = hero === "calder" ? 1.32 : hero === "hunter" ? 1.48 : hero === "soren" ? 1.55 : 1.45;
     this.camera.lookAt(origin.x + homes[hero] * 0.08, origin.y + lookY, origin.z);
     this.camera.updateMatrixWorld(true);
   }

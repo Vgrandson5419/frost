@@ -1,4 +1,14 @@
 import "./style.css";
+import {
+  OUTFIT_IDS,
+  cachedOutfitId,
+  loadHunterTheme,
+  nextId,
+  sampleCloth,
+  themeFrom,
+  type HunterTheme,
+  type ThemeStore,
+} from "./api/fortniteCosmetics.ts";
 import { AudioBus } from "./game/audio.ts";
 import { SkyHunt } from "./game/game.ts";
 import { HEROES, HERO_IDS, isHeroId } from "./game/heroes.ts";
@@ -44,6 +54,12 @@ const stickKnob = must<HTMLElement>("#stick i");
 const roster = must<HTMLDivElement>("#roster");
 const controls = must<HTMLParagraphElement>("#controls");
 const picks = [...roster.querySelectorAll<HTMLButtonElement>(".pick")];
+const reroll = must<HTMLButtonElement>("#reroll");
+const hunterIcon = must<HTMLImageElement>("#hunter-icon");
+const hunterPick = must<HTMLButtonElement>(".pick.hunter");
+let hunterLoading = false;
+let themeToken = 0;
+let currentOutfitId = OUTFIT_IDS[0] ?? "CID_028_Athena_Commando_F";
 const story = must<HTMLDivElement>("#story");
 const skipStory = must<HTMLButtonElement>("#skip-story");
 const gear = must<HTMLButtonElement>("#gear");
@@ -109,6 +125,7 @@ function showCard(mode: Mode): void {
   controls.hidden = !choosing;
   roster.hidden = !choosing;
   secondary.hidden = choosing;
+  reroll.hidden = !(choosing && game.hero === "hunter");
   const hunting = mode === "play" || mode === "break";
   document.body.classList.toggle("playing", hunting);
   document.body.dataset.hero = game.hero;
@@ -247,6 +264,86 @@ for (const btn of cameraBtns) {
   });
 }
 
+reroll.addEventListener("click", () => {
+  if (hunterLoading || game.mode !== "title" || game.hero !== "hunter") return;
+  audio.click();
+  void refreshHunter(nextId(OUTFIT_IDS, currentOutfitId));
+});
+
+function themeStore(): ThemeStore | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function paintHunterCard(theme: HunterTheme): void {
+  const strong = hunterPick.querySelector("strong");
+  const span = hunterPick.querySelector("span");
+  if (strong) strong.textContent = theme.name;
+  if (span) span.textContent = theme.rarity.displayValue;
+  if (theme.icon) {
+    hunterIcon.hidden = false;
+    hunterIcon.src = theme.icon;
+  } else {
+    hunterIcon.hidden = true;
+    hunterIcon.removeAttribute("src");
+  }
+  document.body.style.setProperty("--hunter-ink", theme.ink);
+}
+
+async function tintFromIcon(theme: HunterTheme, token: number): Promise<void> {
+  if (!theme.icon) return;
+  try {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("icon"));
+      img.src = theme.icon;
+    });
+    if (token !== themeToken) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0, 16, 16);
+    const cloth = sampleCloth(ctx.getImageData(0, 0, 16, 16).data, 16, 16);
+    if (cloth == null || token !== themeToken) return;
+    const tinted = themeFrom(theme, cloth);
+    game.applyHunterTheme(tinted);
+    document.body.style.setProperty("--hunter-ink", tinted.ink);
+  } catch {
+    /* rarity colors stay */
+  }
+}
+
+async function refreshHunter(id: string): Promise<void> {
+  if (hunterLoading) return;
+  hunterLoading = true;
+  const token = ++themeToken;
+  try {
+    const theme = await loadHunterTheme({
+      fetch: (input) => globalThis.fetch(input),
+      storage: themeStore(),
+      id,
+    });
+    if (token !== themeToken) return;
+    currentOutfitId = OUTFIT_IDS.includes(theme.id) ? theme.id : id;
+    game.applyHunterTheme(theme);
+    paintHunterCard(theme);
+    if (theme.icon) void tintFromIcon(theme, token);
+  } finally {
+    hunterLoading = false;
+  }
+}
+
+const remembered = cachedOutfitId(themeStore());
+if (remembered && OUTFIT_IDS.includes(remembered)) currentOutfitId = remembered;
+void refreshHunter(currentOutfitId);
+
 function closeStory(): void {
   if (!storyOpen) return;
   storyOpen = false;
@@ -331,7 +428,7 @@ window.addEventListener("keydown", (event) => {
     if (game.mode === "play" || game.mode === "break") game.pause();
     else if (game.mode === "pause") game.resume();
   }
-  if (game.mode === "title" && (event.code === "ArrowLeft" || event.code === "ArrowRight" || event.code === "Digit1" || event.code === "Digit2" || event.code === "Digit3")) {
+  if (game.mode === "title" && (event.code === "ArrowLeft" || event.code === "ArrowRight" || event.code === "Digit1" || event.code === "Digit2" || event.code === "Digit3" || event.code === "Digit4")) {
     event.preventDefault();
     if (event.code.startsWith("Digit")) {
       const id = HERO_IDS[Number(event.code.slice(5)) - 1];

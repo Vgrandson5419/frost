@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { HeroId } from "./heroes.ts";
+import { buildFortniteHunter, type FortniteRig } from "./fortnite-rig.ts";
 import { buildCalder, buildSoren } from "./humans.ts";
 
 export interface CastMember {
@@ -13,6 +14,7 @@ export interface CastMember {
 export interface HunterCast {
   root: THREE.Group;
   members: Record<HeroId, CastMember>;
+  hunter: FortniteRig;
   animate: (time: number, selected: HeroId, aspect: number) => void;
   heroOf: (object: THREE.Object3D) => HeroId | null;
 }
@@ -128,13 +130,15 @@ function face(
 
 function homeFor(id: HeroId, narrow: boolean): { x: number; scale: number } {
   if (narrow) {
-    if (id === "soren") return { x: -0.78, scale: 0.58 };
-    if (id === "calder") return { x: 0.02, scale: 0.58 };
-    return { x: 0.82, scale: 0.36 };
+    if (id === "soren") return { x: -1.05, scale: 0.5 };
+    if (id === "calder") return { x: -0.35, scale: 0.5 };
+    if (id === "hunter") return { x: 0.35, scale: 0.5 };
+    return { x: 1.05, scale: 0.32 };
   }
-  if (id === "soren") return { x: -1.72, scale: 1 };
-  if (id === "calder") return { x: 0.22, scale: 1 };
-  return { x: 1.95, scale: 0.86 };
+  if (id === "soren") return { x: -2.2, scale: 0.92 };
+  if (id === "calder") return { x: -0.75, scale: 0.92 };
+  if (id === "hunter") return { x: 0.75, scale: 0.92 };
+  return { x: 2.2, scale: 0.74 };
 }
 
 function ring(parent: THREE.Object3D, color: number): THREE.Mesh {
@@ -395,12 +399,14 @@ export function buildHunterCast(): HunterCast {
   const soren = buildSoren();
   const calder = buildCalder();
   const vesper = buildVesper();
-  root.add(soren.root, calder.root, vesper.root);
-  const members = { soren, calder, vesper };
+  const hunter = buildFortniteHunter();
+  root.add(soren.root, calder.root, vesper.root, hunter.root);
+  const members = { soren, calder, vesper, hunter };
 
   return {
     root,
     members,
+    hunter,
     animate(time, selected, aspect) {
       const narrow = aspect < 0.92;
       disc.scale.set(narrow ? 0.48 : 1, 1, narrow ? 0.62 : 1);
@@ -408,12 +414,13 @@ export function buildHunterCast(): HunterCast {
       soren.tick(time, selected === "soren", narrow);
       calder.tick(time, selected === "calder", narrow);
       vesper.tick(time, selected === "vesper", narrow);
+      hunter.tick(time, selected === "hunter", narrow);
     },
     heroOf(object) {
       let current: THREE.Object3D | null = object;
       while (current) {
         const id = current.userData.hero;
-        if (id === "soren" || id === "calder" || id === "vesper") return id;
+        if (id === "soren" || id === "calder" || id === "vesper" || id === "hunter") return id;
         current = current.parent;
       }
       return null;

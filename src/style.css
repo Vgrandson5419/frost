@@ -106,9 +106,11 @@ body.playing canvas {
   pointer-events: auto;
   align-self: center;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  width: min(920px, 100%);
+  width: min(1080px, 100%);
+  box-sizing: border-box;
+  padding-right: 210px;
 }
 
 .pick {
@@ -126,7 +128,7 @@ body.playing canvas {
   font-family: var(--display);
   font-style: italic;
   font-weight: 800;
-  font-size: 26px;
+  font-size: 22px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   line-height: 1;
@@ -158,6 +160,25 @@ body.playing canvas {
   box-shadow: 0 0 0 1px #c4b5fd, 0 0 24px rgba(140, 110, 255, 0.4);
 }
 
+.pick.hunter.on {
+  border-color: var(--hunter-ink, #4aa3ff);
+  box-shadow: 0 0 0 1px var(--hunter-ink, #4aa3ff), 0 0 24px rgba(74, 163, 255, 0.35);
+}
+
+.pick img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.pick img[hidden] {
+  display: none;
+}
+
 .pick:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 3px;
@@ -171,12 +192,20 @@ body[data-hero="vesper"] {
   --mint: #d4c6ff;
 }
 
+body[data-hero="hunter"] {
+  --mint: var(--hunter-ink, #4aa3ff);
+}
+
 body[data-hero="calder"] #crystal i {
   background: linear-gradient(90deg, #e0882a, #fff1c2);
 }
 
 body[data-hero="vesper"] #crystal i {
   background: linear-gradient(90deg, #4c3d86, #efe7ff);
+}
+
+body[data-hero="hunter"] #crystal i {
+  background: linear-gradient(90deg, var(--hunter-ink, #1d4e89), #f4fbff);
 }
 
 .card {
@@ -636,13 +665,19 @@ body.touch #crystal-label {
 
   #roster {
     width: 100%;
-    padding-right: 104px;
-    box-sizing: border-box;
+    padding-right: 0;
+    margin-bottom: 8px;
   }
 
   #overlay.choosing .actions {
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(16px, calc(env(safe-area-inset-bottom) + 10px));
+    position: static;
+    align-self: flex-end;
+    margin: 0 0 8px;
+  }
+
+  .pick img {
+    width: 28px;
+    height: 28px;
   }
 
   #overlay.choosing .card {
@@ -741,7 +776,8 @@ body.touch #crystal-label {
   font-size: 22px;
 }
 
-.lore p {
+.lore p,
+.lore-note {
   margin: 8px 0 0;
   color: #d5e4f4;
   font-size: 14px;

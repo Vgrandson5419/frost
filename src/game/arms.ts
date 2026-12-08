@@ -1,9 +1,14 @@
 import * as THREE from "three";
+import { paintEmblem } from "./fortnite-rig.ts";
 
 export interface ViewArm {
   root: THREE.Group;
   muzzle: THREE.Object3D;
   animate: (time: number, swayX: number, swayY: number, recoil: number) => void;
+}
+
+export interface HunterArm extends ViewArm {
+  applyTheme(cloth: number, accent: number, icon: string): void;
 }
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -119,6 +124,55 @@ export function buildNightArm(): ViewArm {
       shard.rotation.y = time * 1.6;
       shardMat.emissiveIntensity = 0.55 + Math.sin(time * 7) * 0.2 + recoil * 2;
       staff.rotation.x = 1.05 + recoil * 0.4;
+    },
+  };
+}
+
+/** A sleeved arm and a short rifle whose glow follows the outfit on the dais. */
+export function buildHunterArm(): HunterArm {
+  const root = new THREE.Group();
+  root.name = "Fortnite hunter viewmodel";
+  const sleeveMat = cloth(0x1d4e89, 0x163a66);
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0x4aa3ff,
+    emissive: 0x4aa3ff,
+    emissiveIntensity: 0.7,
+    roughness: 0.28,
+    metalness: 0.12,
+  });
+  const emblemMat = new THREE.MeshBasicMaterial({ color: 0x4aa3ff });
+  root.add(new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      v(0.52, -0.6, -0.2), v(0.4, -0.48, -0.46), v(0.3, -0.36, -0.74),
+    ]), 18, 0.07, 12, false),
+    sleeveMat,
+  ));
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.06), emblemMat);
+  badge.position.set(0.34, -0.4, -0.62);
+  root.add(badge);
+  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.42), accentMat);
+  barrel.position.set(0.22, -0.22, -1.02);
+  root.add(barrel);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0.2, -0.16, -1.16);
+  root.add(muzzle);
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), accentMat);
+  muzzle.add(glow);
+  return {
+    root,
+    muzzle,
+    animate(time, swayX, swayY, recoil) {
+      root.rotation.set(swayX * 0.32 + recoil * 0.12, swayY * 0.18, -swayY * 0.4);
+      glow.rotation.y = time * 2;
+      accentMat.emissiveIntensity = 0.55 + Math.sin(time * 6) * 0.16 + recoil * 1.6;
+      barrel.rotation.x = recoil * 0.2;
+    },
+    applyTheme(clothColor, accent, icon) {
+      sleeveMat.color.setHex(clothColor);
+      sleeveMat.emissive.setHex(clothColor);
+      accentMat.color.setHex(accent);
+      accentMat.emissive.setHex(accent);
+      paintEmblem(emblemMat, icon, accent);
     },
   };
 }

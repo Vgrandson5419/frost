@@ -131,8 +131,8 @@ function hand(parent: THREE.Object3D, skin: THREE.Material, side: number): THREE
 }
 
 function homeFor(id: "soren" | "calder", narrow: boolean): { x: number; scale: number } {
-  if (narrow) return id === "soren" ? { x: -0.78, scale: 0.58 } : { x: 0.02, scale: 0.58 };
-  return id === "soren" ? { x: -1.72, scale: 1 } : { x: 0.22, scale: 1 };
+  if (narrow) return id === "soren" ? { x: -1.05, scale: 0.5 } : { x: -0.35, scale: 0.5 };
+  return id === "soren" ? { x: -2.2, scale: 0.92 } : { x: -0.75, scale: 0.92 };
 }
 
 function ring(parent: THREE.Object3D, color: number): THREE.Mesh {

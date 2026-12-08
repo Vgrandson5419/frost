@@ -9,7 +9,7 @@ import {
   wrapAngle,
 } from "../src/game/logic.ts";
 import { animateShadowwing, disposeShadowwing, makeShadowwing } from "../src/game/shadowwing.ts";
-import { buildNightArm, buildSandArm } from "../src/game/arms.ts";
+import { buildHunterArm, buildNightArm, buildSandArm } from "../src/game/arms.ts";
 import { buildHunterCast } from "../src/game/cast.ts";
 import { arenaIndex } from "../src/game/maps.ts";
 import { demonHue } from "../src/game/shadowwing.ts";
@@ -87,7 +87,7 @@ const rest = crystal.material.emissiveIntensity;
 frost.animate(0, 0, 0, 1);
 assert.ok(crystal.material.emissiveIntensity > rest, "the crystal lights up on release");
 
-for (const build of [buildSandArm, buildNightArm]) {
+for (const build of [buildSandArm, buildNightArm, buildHunterArm]) {
   const arm = build();
   const muzzle = arm.muzzle.getWorldPosition(new Vector3());
   assert.ok(muzzle.z < -0.9 && muzzle.x / -muzzle.z > 0.1, "the shot leaves to the right of the reticle");
